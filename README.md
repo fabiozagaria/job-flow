@@ -1,5 +1,11 @@
 # JobFlow
 
+## English overview
+
+An alpha Spring Boot API for creating and tracking background jobs in PostgreSQL. The worker moves new jobs to `PROCESSING` asynchronously. Executing jobs and recording terminal results are in development.
+
+[HTTP endpoints](#api-implementata) · [Local setup](#avvio-locale) · [First contribution](https://github.com/fabiozagaria/job-flow/issues/10)
+
 **Versione corrente:** `v0.1.0-alpha.1` (prerelease).
 
 JobFlow è un progetto backend orientato all'elaborazione asincrona di job. Il primo obiettivo è accettare un lavoro, eseguirlo tramite worker ed esporre stato e risultato. L'esecuzione asincrona è il traguardo della v0.1, non una funzionalità già completata.
