@@ -17,6 +17,7 @@ public class JobWorker {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void handleJobCreated(JobCreatedEvent jobCreatedEvent) {
         jobService.markAsProcessing(jobCreatedEvent.jobId());
+
         System.out.println("ricevuto job "+jobCreatedEvent.jobId() +" su " + Thread.currentThread().getName());
     }
 

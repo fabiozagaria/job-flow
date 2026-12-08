@@ -3,6 +3,7 @@ package com.main_project.jobflow.services;
 import com.main_project.jobflow.dto.CreatePdfJobRequest;
 import com.main_project.jobflow.events.JobCreatedEvent;
 import com.main_project.jobflow.exception.JobNotFoundException;
+import com.main_project.jobflow.exception.StatusJobNotAllowedException;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
 
@@ -50,7 +51,7 @@ public class JobService {
     public void markAsProcessing(long jobId) {
         var job = findById(jobId);
         if(job.getStatus() != StatusJob.CREATED) {
-            throw new RuntimeException( "Job " + jobId + " non è in CREATED ma in " + job.getStatus());
+            throw new StatusJobNotAllowedException("Job " + jobId + " non è in CREATED ma in " + job.getStatus());
         }
         job.setStatus(StatusJob.PROCESSING);
 

@@ -3,6 +3,7 @@ package com.main_project.jobflow.services;
 import com.main_project.jobflow.dto.CreatePdfJobRequest;
 import com.main_project.jobflow.events.JobCreatedEvent;
 import com.main_project.jobflow.exception.JobNotFoundException;
+import com.main_project.jobflow.exception.StatusJobNotAllowedException;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
 import com.main_project.jobflow.models.works.GeneratePdfWork;
@@ -90,5 +91,19 @@ class JobServiceTest {
         jobService.markAsProcessing(job.getId());
         assertThat(job.getStatus()).isEqualTo(StatusJob.PROCESSING);
 
+    }
+
+    @Test
+    void markAsProcessing_throwsExceptionWhenStatusIsNotCreated() {
+        Job job = Job.builder()
+                .id(1L)
+                .name("job1")
+                .status(StatusJob.PROCESSING)
+                .build();
+
+        when(jobRepository.findById(1L)).thenReturn(Optional.of(job));
+        assertThatThrownBy(()-> jobService.markAsProcessing(1L))
+                .isInstanceOf(StatusJobNotAllowedException.class)
+                .hasMessageContaining("Job " + job.getId() + " non è in CREATED ma in " + job.getStatus());
     }
 }

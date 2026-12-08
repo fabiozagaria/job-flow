@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
 import java.time.Instant;
@@ -30,4 +31,27 @@ public class GlobalExceptionHandler {
                         Instant.now()
                 ));
     }
+
+    @ExceptionHandler(StatusJobNotAllowedException.class)
+    ResponseEntity<APIError> handleStatusJobNotAllowed(
+            StatusJobNotAllowedException exception
+    ) {
+        HttpStatus status = HttpStatus.NOT_ACCEPTABLE;
+        String uri = ServletUriComponentsBuilder
+                .fromCurrentRequest()
+                .build().toUri().toString();
+
+        return ResponseEntity
+                .status(status)
+                .body(new APIError(
+                        Error.STATUS_JOB_NOT_ALLOWED,
+                        uri,
+                        exception.getMessage(),
+                        status,
+                        Instant.now()
+
+                ));
+    }
+
+
 }
