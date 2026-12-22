@@ -79,7 +79,7 @@ JobResult
     └── description
 ```
 
-La rappresentazione dell'errore associato a `FAILED` non è ancora implementata e verrà decisa quando si costruirà quel percorso.
+Decisione del 22 dicembre 2026, non implementata: il motivo del fallimento sta su `Job` (`failureReason`, nullable), non in `JobResult`, perché non è un output. Firme previste: `markAsCompleted(long jobId, JobResult result)` e `markAsFailed(long jobId, String failureReason)`, entrambe solo da `PROCESSING`. Nella simulazione il motivo è scelto a caso da una piccola lista.
 
 ## Primo slice di persistenza (28 settembre 2026, storico)
 
