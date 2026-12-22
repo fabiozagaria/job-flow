@@ -19,6 +19,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -95,13 +97,52 @@ class JobWorkerIntegrationTest {
         assertThat(job.getFailureReason()).isEqualTo("Errore imprevisto durante l'elaborazione");
     }
 
+    @Test
+    void onlyFiveJobsRunAtOnceAndTheOthersWaitInArrivalOrder() {
+        CountDownLatch release = new CountDownLatch(1);
+        when(processor.process(any())).thenAnswer(invocation -> {
+            release.await(10, TimeUnit.SECONDS);
+            return PdfJobResult.builder().title("ciao").description("descrizione").build();
+        });
+
+        for (int i = 0; i < 7; i++) {
+            createJob();
+        }
+
+        try {
+            // during(): la situazione deve restare così, non solo passarci per un istante.
+            await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+                assertThat(createdJobs.subList(0, 5)).allSatisfy(id -> assertStatus(id, StatusJob.PROCESSING));
+                assertThat(createdJobs.subList(5, 7)).allSatisfy(id -> assertStatus(id, StatusJob.CREATED));
+            });
+        } finally {
+            release.countDown();
+        }
+
+        createdJobs.forEach(id -> awaitEnd(id));
+        assertThat(createdJobs).allSatisfy(id -> assertStatus(id, StatusJob.COMPLETED));
+    }
+
+    private void assertStatus(long id, StatusJob expected) {
+        assertThat(jobService.findById(id).getStatus()).isEqualTo(expected);
+    }
+
     private Job createAndAwaitEnd() {
+        long id = createJob();
+        awaitEnd(id);
+        return jobService.findById(id);
+    }
+
+    private long createJob() {
         long id = jobService.createPdfJob(new CreatePdfJobRequest("job1", "ciao", "corpo")).getId();
         createdJobs.add(id);
+        return id;
+    }
+
+    private void awaitEnd(long id) {
         await().atMost(Duration.ofSeconds(10)).until(() -> {
             StatusJob status = jobService.findById(id).getStatus();
             return status == StatusJob.COMPLETED || status == StatusJob.FAILED;
         });
-        return jobService.findById(id);
     }
 }

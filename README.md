@@ -83,7 +83,7 @@ COMPLETED ----> risultato salvato
 
 Il primo slice di creazione e persistenza è verificato. `GET /jobs/{id}` è implementato e coperto da test automatici (200, 404 con `APIError` `JOB_NOT_FOUND`); secondo la scheda del portfolio del 17 novembre è stato verificato anche in locale su PostgreSQL.
 
-Il ciclo asincrono in-process è completo: `JobCreatedEvent` dopo il commit, `JobWorker` (`@Async`) porta il Job a `PROCESSING`, chiama il processor PDF simulato e registra `COMPLETED` con il risultato o `FAILED` con il motivo. La simulazione si regola con `jobflow.processor.delay` (default `5s`) e `jobflow.processor.failure-rate` (default `0.3`). La coda è quella in memoria dell'executor di Spring (8 thread): se l'app si riavvia, i job in attesa o in lavorazione restano in `CREATED` o `PROCESSING`.
+Il ciclo asincrono in-process è completo: `JobCreatedEvent` dopo il commit, `JobWorker` (`@Async`) porta il Job a `PROCESSING`, chiama il processor PDF simulato e registra `COMPLETED` con il risultato o `FAILED` con il motivo. La simulazione si regola con `jobflow.processor.delay` (default `5s`) e `jobflow.processor.failure-rate` (default `0.3`). Al massimo 5 job sono in lavorazione insieme (`spring.task.execution.pool.core-size=5`); gli altri aspettano in `CREATED`, nella coda in memoria e senza tetto dell'executor di Spring: se l'app si riavvia, i job in attesa o in lavorazione restano in `CREATED` o `PROCESSING`.
 
 Redis verrà studiato e introdotto solo con una responsabilità concreta; PostgreSQL rimane la source of truth dei Job.
 
@@ -135,7 +135,7 @@ Su Render, nel servizio `jobflow`:
 ./mvnw test
 ```
 
-Il repository contiene 34 test: `JobServiceTest` (18 esecuzioni, Mockito), `JobControllerTest` (7, `@WebMvcTest`, service mockato), `PdfJobProcessorTest` (3), `JobServiceIntegrationTest` (2), `JobWorkerIntegrationTest` (3) e `contextLoads` (1); gli ultimi tre gruppi richiedono PostgreSQL. Tutti sono passati il 22 dicembre 2026 con un PostgreSQL 16 locale. La verifica manuale di creazione/persistenza è documentata.
+Il repository contiene 35 test: `JobServiceTest` (18 esecuzioni, Mockito), `JobControllerTest` (7, `@WebMvcTest`, service mockato), `PdfJobProcessorTest` (3), `JobServiceIntegrationTest` (2), `JobWorkerIntegrationTest` (4) e `contextLoads` (1); gli ultimi tre gruppi richiedono PostgreSQL. Tutti sono passati il 22 dicembre 2026 con un PostgreSQL 16 locale. La verifica manuale di creazione/persistenza è documentata.
 
 ## Principi
 
