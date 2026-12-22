@@ -135,7 +135,7 @@ Su Render, nel servizio `jobflow`:
 ./mvnw test
 ```
 
-Il repository contiene 11 test: avvio del contesto (`contextLoads`, richiede PostgreSQL), `JobServiceTest` (5, Mockito) e `JobControllerTest` (5, `@WebMvcTest`, service mockato). I 10 test senza database sono passati il 17 novembre 2026. La verifica manuale di creazione/persistenza è documentata; mancano test per repository, worker, listener e per `markAsProcessing` su un job non in `CREATED`.
+Il repository contiene 12 test: avvio del contesto (`contextLoads`, richiede PostgreSQL), `JobServiceTest` (6, Mockito) e `JobControllerTest` (5, `@WebMvcTest`, service mockato). Gli 11 test senza database sono passati il 22 dicembre 2026. La verifica manuale di creazione/persistenza è documentata; mancano test per repository, worker e listener.
 
 ## Principi
 
@@ -150,4 +150,4 @@ Il repository contiene 11 test: avvio del contesto (`contextLoads`, richiede Pos
 
 **In sviluppo — creazione, persistenza e lettura del Job, passaggio asincrono a `PROCESSING`, Swagger UI e deploy su Render (database su Neon) implementati.**
 
-Prossimo passo: guard idempotente in `markAsProcessing`, poi Processor PDF, `ProcessorRegistry` e transizioni a `COMPLETED`/`FAILED`.
+Prossimo passo: transizioni a `COMPLETED`/`FAILED` in `JobService` con i test, poi guard idempotente e test del listener, poi Processor PDF e `ProcessorRegistry`.

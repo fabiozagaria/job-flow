@@ -1,6 +1,6 @@
 # JobFlow — Context
 
-Ultimo aggiornamento: 2026-11-19 (database di produzione spostato su Neon)
+Ultimo aggiornamento: 2026-12-22 (test sul guard di `markAsProcessing`, riallineamento dei documenti)
 
 ## Obiettivo
 
@@ -26,12 +26,13 @@ Un client crea un job e JobFlow riesce a elaborarlo asincronamente fino a uno st
 - `CreatePdfJobRequest` implementato come record con Bean Validation.
 - `JobService.createPdfJob(...)` costruisce GeneratePdfWork e Job, assegna `CREATED`, salva il Job e pubblica `JobCreatedEvent(jobId)` dentro la transazione.
 - `JobWorker` è un bean con `@TransactionalEventListener(AFTER_COMMIT)` + `@Async` su `handleJobCreated`: parte solo dopo il commit e gira su un thread separato (verificato: `task-1`). `SpringConfig` abilita `@EnableAsync`.
-- `JobService.markAsProcessing(long jobId)` (`@Transactional`): legge il Job, lancia `RuntimeException` (messaggio con id e stato) se non è `CREATED`, altrimenti lo porta a `PROCESSING` (dirty checking, nessuna `save`). Il worker la chiama. Verificato a runtime il 1 novembre 2026 (allora su MySQL): dopo `POST /jobs` lo status è `PROCESSING`.
+- `JobService.markAsProcessing(long jobId)` (`@Transactional`): legge il Job, lancia `StatusJobNotAllowedException` (messaggio con id e stato) se non è `CREATED`, altrimenti lo porta a `PROCESSING` (dirty checking, nessuna `save`). Il worker la chiama. Verificato a runtime il 1 novembre 2026 (allora su MySQL): dopo `POST /jobs` lo status è `PROCESSING`.
+- `GlobalExceptionHandler` mappa anche `StatusJobNotAllowedException` su 406 (`errorName=STATUS_JOB_NOT_ALLOWED`), ma oggi nessuna richiesta HTTP chiama `markAsProcessing`: quel ramo non è raggiungibile, e 406 riguarda la content negotiation, non un conflitto di stato. Da rivedere.
 - `JobController` espone `POST /jobs` e `GET /jobs/{id}`; entrambi restituiscono `JobResponse` (`id`, `name`, `status`) tramite `JobMapper`.
 - `JobMapper` (MapStruct, `componentModel = "spring"`) mappa `Job -> JobResponse`; `JobMapperImpl` è generato in compilazione.
 - `GET /jobs/{id}`: `JobService.findById` lancia `JobNotFoundException`; `GlobalExceptionHandler` risponde 404 con `APIError` (`errorName=JOB_NOT_FOUND`, `path`, `msg`, `status`, `timestamp`).
 - `POST /jobs` usa `ResponseEntity.created(...)`; Location viene costruita per la risorsa creata.
-- Test automatici: `JobServiceTest` (5, Mockito, incluso `markAsProcessing_movesCreatedJobToProcessing`), `JobControllerTest` (5, `@WebMvcTest` con service mockato: 200, 404, 201 + Location, 400 su nome vuoto e su titolo troppo lungo) e `JobflowApplicationTests` (`contextLoads`, richiede PostgreSQL). I 10 test senza database sono passati il 17 novembre 2026; `contextLoads` non è stato eseguito in quella verifica. Non esistono un test di `markAsProcessing` su un job non in `CREATED` né un test del listener.
+- Test automatici: `JobServiceTest` (6, Mockito, incluso `markAsProcessing` su job in `CREATED` e su job già in `PROCESSING`), `JobControllerTest` (5, `@WebMvcTest` con service mockato: 200, 404, 201 + Location, 400 su nome vuoto e su titolo troppo lungo) e `JobflowApplicationTests` (`contextLoads`, richiede PostgreSQL). Gli 11 test senza database sono passati il 22 dicembre 2026; `contextLoads` non è stato eseguito in quella verifica. Non esiste un test del listener.
 - Test manuale eseguito con Postman: `POST /jobs` ha restituito **201 Created**, id generato e status `CREATED`.
 - Persistenza verificata a mano su MySQL (28 settembre 2026, prima della migrazione a PostgreSQL): Job e GeneratePdfWork risultano salvati correttamente tramite cascade.
 - `GeneratedPDFResult` (tabella `generated_pdf_results`) esiste come entity, ma nessun codice la produce. `Processor<I, O>` esiste solo come interfaccia; `ProcessorRegistry` e un processor concreto non sono ancora implementati. Il worker non porta ancora il Job a `COMPLETED`/`FAILED`.
@@ -100,11 +101,10 @@ Risolto in tutor mode: domande 1 (worker `AFTER_COMMIT`), 2 (i cambi di stato st
 
 Da fare, nell'ordine:
 
-1. **Test 2 di `markAsProcessing` (lo scrive Fabio):** Job non in `CREATED` -> `assertThatThrownBy(...)` con `isInstanceOf(...)` e `hasMessageContaining(...)`. Poi prova di rottura: rompere il codice di produzione e controllare che il test fallisca.
-2. Metodi paralleli in `JobService` per `COMPLETED` e `FAILED`, con test.
+1. Metodi paralleli in `JobService` per `COMPLETED` e `FAILED`, con test.
+2. Guard idempotente in `markAsProcessing` (decisione del 3 novembre, non implementata): evento `CREATED` con job già in `PROCESSING` → ignorato con log a livello basso; job in `COMPLETED` o `FAILED` → eccezione di incoerenza. Il test sul job in `PROCESSING` andrà cambiato di conseguenza. Poi un test d'integrazione del listener (evento normale e duplicato).
 3. Domanda 3: `ProcessorRegistry` per risolvere il `Processor` dal tipo concreto di `Work`, senza `if`/`switch`. Poi un processor finto.
-4. Guard idempotente in `markAsProcessing` (decisione del 3 novembre, non implementata): evento `CREATED` con job già in `PROCESSING` → ignorato con log a livello basso; job in `COMPLETED` o `FAILED` → eccezione di incoerenza. Poi un test d'integrazione del listener (evento normale e duplicato).
-5. Domanda 4: dove catturare l'errore del worker per portare il Job a `FAILED`. Oggi un'eccezione su `task-1` non la vede nessuno, perché il client ha già ricevuto 201.
+4. Domanda 4: dove catturare l'errore del worker per portare il Job a `FAILED`. Oggi un'eccezione su `task-1` non la vede nessuno, perché il client ha già ricevuto 201.
 
 Da ricordare: `assertThat(x == y)` senza `.isTrue()`/`.isEqualTo()` non verifica niente, quindi ogni test nuovo va provato rompendo il codice. Secondo la scheda del portfolio del 17 novembre, su PostgreSQL in locale sono verificati `POST /jobs` (201), `GET /jobs/{id}` (200 e 404) e il passaggio asincrono a `PROCESSING`; non riverificato in questa sessione.
 

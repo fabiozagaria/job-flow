@@ -54,4 +54,4 @@ La separazione prevista resta: Work → Processor → Result; ProcessorRegistry 
 
 Il WIP corrente è completare il ciclo del worker: `PROCESSING -> COMPLETED | FAILED`. Il punto preciso di ripresa e l'elenco ordinato sono in `CONTEXT.md`.
 
-Prima di aggiungere il Processor: il guard idempotente in `markAsProcessing` (decisione del 3 novembre, non ancora implementata; oggi qualunque stato diverso da `CREATED` lancia `RuntimeException`) e un test d'integrazione del listener.
+Prima di aggiungere il Processor: il guard idempotente in `markAsProcessing` (decisione del 3 novembre, non ancora implementata; oggi qualunque stato diverso da `CREATED` lancia `StatusJobNotAllowedException`) e un test d'integrazione del listener.
