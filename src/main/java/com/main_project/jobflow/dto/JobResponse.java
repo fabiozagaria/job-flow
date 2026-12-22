@@ -6,6 +6,7 @@ public record JobResponse(
         Long id,
         String name,
         StatusJob status,
-        String failureReason
+        String failureReason,
+        JobResultResponse result
 ) {
 }

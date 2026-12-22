@@ -1,6 +1,8 @@
 package com.main_project.jobflow.worker;
 
 import com.main_project.jobflow.dto.CreatePdfJobRequest;
+import com.main_project.jobflow.dto.PdfJobResultResponse;
+import com.main_project.jobflow.mapper.JobMapper;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
 import com.main_project.jobflow.models.results.PdfJobResult;
@@ -38,6 +40,9 @@ class JobWorkerIntegrationTest {
     private JobService jobService;
 
     @Autowired
+    private JobMapper jobMapper;
+
+    @Autowired
     private EntityManager entityManager;
 
     @Autowired
@@ -72,6 +77,9 @@ class JobWorkerIntegrationTest {
 
         assertThat(job.getStatus()).isEqualTo(StatusJob.COMPLETED);
         assertThat(job.getResult()).isInstanceOf(PdfJobResult.class);
+        // Con un oggetto letto dal database vero: il mapper deve riconoscere il tipo concreto.
+        assertThat(jobMapper.toResponse(job).result())
+                .isEqualTo(new PdfJobResultResponse("ciao", "descrizione"));
         assertThat(job.getFailureReason()).isNull();
         assertThat(transactionDuringProcessing).isFalse();
     }

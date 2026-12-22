@@ -46,7 +46,7 @@ Stato verificato nel codice (22 dicembre 2026):
 - Asincrono in-process: `JobService` pubblica `JobCreatedEvent` dentro la transazione; `JobWorker` lo ascolta con `@TransactionalEventListener(AFTER_COMMIT)` + `@Async` e porta il Job a `PROCESSING`, chiama `PdfJobProcessor` (simulato) fuori da ogni transazione e registra `COMPLETED` o `FAILED`.
 - Persistenza: PostgreSQL con schema versionato da Flyway (`db/migration`, da `V1` a `V3`) e Hibernate in `validate`. Docker (Dockerfile, `docker-compose.yml`) e Blueprint `render.yaml` per Render.
 
-Non esistono ancora: `ProcessorRegistry`, la generazione di un PDF vero, l'esposizione del risultato nell'API.
+Non esistono ancora: `ProcessorRegistry`, la generazione di un PDF vero.
 
 La separazione prevista resta: JobInput → Processor → JobResult; ProcessorRegistry per la risoluzione; JobWorker per il lifecycle; eventuale queue separata dal Worker.
 
@@ -54,4 +54,4 @@ La separazione prevista resta: JobInput → Processor → JobResult; ProcessorRe
 
 Il ciclo `PROCESSING -> COMPLETED | FAILED` è completo in locale. Il punto preciso di ripresa e l'elenco ordinato sono in `CONTEXT.md`.
 
-Prossimo passo: esporre il risultato in `GET /jobs/{id}`, poi `ProcessorRegistry`. Le transizioni incoerenti lanciano sempre `StatusJobNotAllowedException`: il guard idempotente è stato scartato il 22 dicembre 2026.
+Prossimo passo: `ProcessorRegistry`. Le transizioni incoerenti lanciano sempre `StatusJobNotAllowedException`: il guard idempotente è stato scartato il 22 dicembre 2026.

@@ -29,11 +29,11 @@ Un client crea un job e JobFlow riesce a elaborarlo asincronamente fino a uno st
 - `JobService.markAsProcessing(long jobId)` (`@Transactional`): legge il Job, lancia `StatusJobNotAllowedException` (messaggio con id e stato) se non è `CREATED`, altrimenti lo porta a `PROCESSING` (dirty checking, nessuna `save`) e restituisce il suo `JobInput`.
 - `GlobalExceptionHandler` mappa anche `StatusJobNotAllowedException` su 409 (`errorName=STATUS_JOB_NOT_ALLOWED`). Oggi nessun endpoint cambia lo stato, quindi quel ramo non è raggiungibile da HTTP: serve se un giorno ci sarà.
 - `JobService.markAsCompleted(jobId, result)` e `markAsFailed(jobId, failureReason)` (`@Transactional`): solo da `PROCESSING`, altrimenti `StatusJobNotAllowedException`; risultato `null` o motivo vuoto → `IllegalArgumentException`. Le chiama `JobWorker`. `Job.result` usa `CascadeType.PERSIST` (senza, Hibernate lancia `TransientPropertyValueException` al flush, e i test con Mockito non lo vedono).
-- `JobController` espone `POST /jobs` e `GET /jobs/{id}`; entrambi restituiscono `JobResponse` (`id`, `name`, `status`, `failureReason`; il risultato non è ancora esposto) tramite `JobMapper`.
+- `JobController` espone `POST /jobs` e `GET /jobs/{id}`; entrambi restituiscono `JobResponse` (`id`, `name`, `status`, `failureReason`, `result`) tramite `JobMapper`. `result` è `null` finché il job non è `COMPLETED`; per il PDF contiene `title` e `description` (`PdfJobResultResponse`). Il mapper usa `@SubclassMapping`: ogni nuovo tipo di risultato va aggiunto lì, altrimenti la `GET` fallisce a runtime.
 - `JobMapper` (MapStruct, `componentModel = "spring"`) mappa `Job -> JobResponse`; `JobMapperImpl` è generato in compilazione.
 - `GET /jobs/{id}`: `JobService.findById` lancia `JobNotFoundException`; `GlobalExceptionHandler` risponde 404 con `APIError` (`errorName=JOB_NOT_FOUND`, `path`, `msg`, `status`, `timestamp`).
 - `POST /jobs` usa `ResponseEntity.created(...)`; Location viene costruita per la risorsa creata.
-- Test automatici (35, tutti passati il 22 dicembre 2026 con un PostgreSQL 16 locale): `JobServiceTest` (18 esecuzioni, Mockito), `JobControllerTest` (7, `@WebMvcTest` con service mockato), `PdfJobProcessorTest` (3), `JobServiceIntegrationTest` (2, PostgreSQL), `JobWorkerIntegrationTest` (4, PostgreSQL: dall'evento allo stato finale, con processor mockato; cancella i job che crea) e `contextLoads` (PostgreSQL). Lo stesso giorno la `V2` è stata applicata a un database `V1` con un job già salvato. `V2` e `V3` non verificate su Neon.
+- Test automatici (36, tutti passati il 22 dicembre 2026 con un PostgreSQL 16 locale): `JobServiceTest` (18 esecuzioni, Mockito), `JobControllerTest` (8, `@WebMvcTest` con service mockato), `PdfJobProcessorTest` (3), `JobServiceIntegrationTest` (2, PostgreSQL), `JobWorkerIntegrationTest` (4, PostgreSQL: dall'evento allo stato finale, con processor mockato; cancella i job che crea) e `contextLoads` (PostgreSQL). Lo stesso giorno la `V2` è stata applicata a un database `V1` con un job già salvato. `V2` e `V3` non verificate su Neon.
 - Test manuale eseguito con Postman: `POST /jobs` ha restituito **201 Created**, id generato e status `CREATED`.
 - Persistenza verificata a mano su MySQL (28 settembre 2026, prima della migrazione a PostgreSQL): Job e GeneratePdfWork risultano salvati correttamente tramite cascade.
 - `PdfJobProcessor` (`Processor<PdfJobInput, PdfJobResult>`) è simulato: attende `jobflow.processor.delay` (5s), poi fallisce con probabilità `jobflow.processor.failure-rate` (0.3) con un motivo scelto da una lista, oppure restituisce un `PdfJobResult` con descrizione ricavata dal titolo. `JobWorker` lo chiama fuori da ogni transazione: `JobProcessingException` → `FAILED` con il suo messaggio; qualsiasi altra `RuntimeException` → log con stack trace e `FAILED` con un motivo generico. Il worker fa un cast a `PdfJobInput`, provvisorio finché non c'è `ProcessorRegistry`.
@@ -111,8 +111,7 @@ Risolto in tutor mode: domande 1 (worker `AFTER_COMMIT`), 2 (i cambi di stato st
 
 Da fare, nell'ordine:
 
-1. Esporre il risultato in `GET /jobs/{id}`.
-2. Domanda 3: `ProcessorRegistry` per risolvere il `Processor` dal tipo concreto di `JobInput`, senza `if`/`switch`.
+1. Domanda 3: `ProcessorRegistry` per risolvere il `Processor` dal tipo concreto di `JobInput`, senza `if`/`switch`.
 
 Da ricordare: `assertThat(x == y)` senza `.isTrue()`/`.isEqualTo()` non verifica niente, quindi ogni test nuovo va provato rompendo il codice. Secondo la scheda del portfolio del 17 novembre, su PostgreSQL in locale sono verificati `POST /jobs` (201), `GET /jobs/{id}` (200 e 404) e il passaggio asincrono a `PROCESSING`; non riverificato in questa sessione.
 
