@@ -6,7 +6,7 @@ import com.main_project.jobflow.exception.JobNotFoundException;
 import com.main_project.jobflow.exception.StatusJobNotAllowedException;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
-import com.main_project.jobflow.models.works.GeneratePdfWork;
+import com.main_project.jobflow.models.inputs.PdfJobInput;
 import com.main_project.jobflow.repository.JobRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,7 +37,7 @@ class JobServiceTest {
     private JobService jobService;
 
     @Test
-    void createPdfJob_savesJobInCreatedStatusWithPdfWork() {
+    void createPdfJob_savesJobInCreatedStatusWithPdfInput() {
         when(jobRepository.save(any(Job.class))).thenAnswer(inv -> inv.getArgument(0));
 
         Job result = jobService.createPdfJob(new CreatePdfJobRequest("job1", "titolo", "corpo"));
@@ -48,10 +48,10 @@ class JobServiceTest {
 
         assertThat(saved.getName()).isEqualTo("job1");
         assertThat(saved.getStatus()).isEqualTo(StatusJob.CREATED);
-        assertThat(saved.getWork()).isInstanceOf(GeneratePdfWork.class);
-        GeneratePdfWork work = (GeneratePdfWork) saved.getWork();
-        assertThat(work.getTitle()).isEqualTo("titolo");
-        assertThat(work.getTextBody()).isEqualTo("corpo");
+        assertThat(saved.getInput()).isInstanceOf(PdfJobInput.class);
+        PdfJobInput input = (PdfJobInput) saved.getInput();
+        assertThat(input.getTitle()).isEqualTo("titolo");
+        assertThat(input.getTextBody()).isEqualTo("corpo");
         assertThat(result).isSameAs(saved);
     }
 

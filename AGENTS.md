@@ -38,17 +38,17 @@ CREATED -> PROCESSING -> COMPLETED
                     \-> FAILED
 ```
 
-Il precedente modello `type + payload` è stato superato: il Job contiene un Work concreto e il suo tipo identifica il lavoro.
+Il precedente modello `type + payload` è stato superato: il Job contiene un JobInput concreto e il suo tipo identifica il lavoro.
 
-Stato verificato nel codice (17 novembre 2026):
-- Dominio JPA: `Job`, `Work` astratto con `JOINED`, `GeneratePdfWork`, `Result` astratto con `JOINED`, `GeneratedPDFResult` (esiste come entity, nessun codice lo produce), `StatusJob` persistito come stringa.
+Stato verificato nel codice (22 dicembre 2026):
+- Dominio JPA: `Job`, `JobInput` astratto con `JOINED`, `PdfJobInput`, `JobResult` astratto con `JOINED`, `PdfJobResult` (esiste come entity, nessun codice lo produce), `StatusJob` persistito come stringa.
 - API: `POST /jobs` (201 con `Location`) e `GET /jobs/{id}` (404 strutturato con `APIError`), documentate con Swagger UI (springdoc).
 - Asincrono in-process: `JobService` pubblica `JobCreatedEvent` dentro la transazione; `JobWorker` lo ascolta con `@TransactionalEventListener(AFTER_COMMIT)` + `@Async` e chiama `markAsProcessing`, che porta il Job a `PROCESSING`.
-- Persistenza: PostgreSQL con schema versionato da Flyway (`db/migration/V1__init_schema.sql`) e Hibernate in `validate`. Docker (Dockerfile, `docker-compose.yml`) e Blueprint `render.yaml` per Render.
+- Persistenza: PostgreSQL con schema versionato da Flyway (`db/migration`, `V1` e `V2`) e Hibernate in `validate`. Docker (Dockerfile, `docker-compose.yml`) e Blueprint `render.yaml` per Render.
 
 Non esistono ancora: `ProcessorRegistry`, un `Processor` concreto (c'è solo l'interfaccia), le transizioni a `COMPLETED` e `FAILED`, la rappresentazione dell'errore per `FAILED`.
 
-La separazione prevista resta: Work → Processor → Result; ProcessorRegistry per la risoluzione; JobWorker per il lifecycle; eventuale queue separata dal Worker.
+La separazione prevista resta: JobInput → Processor → JobResult; ProcessorRegistry per la risoluzione; JobWorker per il lifecycle; eventuale queue separata dal Worker.
 
 ## WIP e prossimo passo
 

@@ -1,21 +1,20 @@
-package com.main_project.jobflow.models.results;
+package com.main_project.jobflow.models.inputs;
 
-import com.main_project.jobflow.models.Result;
+import com.main_project.jobflow.models.JobInput;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Table;
 import lombok.*;
 
 @Entity
-@Table(name = "generated_pdf_results")
+@Table(name = "pdf_job_inputs")
 
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
 @Getter
 @Setter
-public class GeneratedPDFResult extends Result {
+public class PdfJobInput extends JobInput {
 
     @Column(nullable = false)
     private String title;

@@ -7,7 +7,7 @@ import com.main_project.jobflow.exception.StatusJobNotAllowedException;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
 
-import com.main_project.jobflow.models.works.GeneratePdfWork;
+import com.main_project.jobflow.models.inputs.PdfJobInput;
 import com.main_project.jobflow.repository.JobRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,7 @@ public class JobService {
 
     @Transactional
     public Job createPdfJob(CreatePdfJobRequest request) {
-        GeneratePdfWork work = GeneratePdfWork.builder()
+        PdfJobInput input = PdfJobInput.builder()
                 .title(request.title())
                 .textBody(request.textBody())
                 .build();
@@ -31,7 +31,7 @@ public class JobService {
         Job newJob = Job.builder()
                 .name(request.name())
                 .status(StatusJob.CREATED)
-                .work(work)
+                .input(input)
                 .build();
         var job = jobRepository.save(newJob);
         applicationEventPublisher.publishEvent(

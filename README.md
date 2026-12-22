@@ -25,20 +25,20 @@ Job
 ├── id
 ├── name
 ├── status
-├── work
+├── input
 └── result
 
-Work
-└── GeneratePdfWork
+JobInput
+└── PdfJobInput
     ├── title
     └── textBody
 ```
 
-`Work` e `Result` sono entity astratte persistite con strategia JPA `JOINED`. Il `Job` mantiene associazioni unidirezionali `@OneToOne` verso Work e Result. La relazione Job → Work usa `CascadeType.PERSIST`: un nuovo Work posseduto dal Job viene persistito insieme al Job senza estendere inutilmente il cascade ad altre operazioni.
+`JobInput` e `JobResult` sono entity astratte persistite con strategia JPA `JOINED`. Il `Job` mantiene associazioni unidirezionali `@OneToOne` verso di loro. La relazione Job → JobInput usa `CascadeType.PERSIST`: un nuovo input posseduto dal Job viene persistito insieme al Job senza estendere inutilmente il cascade ad altre operazioni.
 
 `StatusJob` è persistito come stringa e contiene `CREATED`, `PROCESSING`, `COMPLETED` e `FAILED`.
 
-Il Work descrive **cosa va fatto**. L'elaborazione sarà responsabilità di un `Processor<I, O>` specializzato; il Worker dovrà orchestrare il lifecycle senza contenere logica specifica della generazione PDF.
+Il JobInput descrive **cosa va fatto**, il JobResult cosa è stato prodotto. L'elaborazione sarà responsabilità di un `Processor<I, O>` specializzato; il Worker dovrà orchestrare il lifecycle senza contenere logica specifica della generazione PDF.
 
 ## API implementata
 
@@ -49,11 +49,11 @@ POST /jobs
 GET /jobs/{id}
 ```
 
-La request usa `CreatePdfJobRequest` con Bean Validation. Il backend costruisce `GeneratePdfWork` e `Job`, assegna autonomamente lo stato iniziale `CREATED` e persiste il Job tramite `JobRepository`.
+La request usa `CreatePdfJobRequest` con Bean Validation. Il backend costruisce `PdfJobInput` e `Job`, assegna autonomamente lo stato iniziale `CREATED` e persiste il Job tramite `JobRepository`.
 
 La risposta usa `JobResponse`, include l'id generato, il nome e lo stato, restituisce **201 Created** e un header `Location` riferito alla risorsa creata.
 
-La persistenza è stata verificata manualmente con Postman (28 settembre 2026, allora su MySQL): il Job e il relativo GeneratePdfWork vengono salvati correttamente tramite cascade. Dal 17 novembre 2026 il database è PostgreSQL, con schema versionato da Flyway.
+La persistenza è stata verificata manualmente con Postman (28 settembre 2026, allora su MySQL): il Job e il relativo input (allora `GeneratePdfWork`) vengono salvati correttamente tramite cascade. Dal 17 novembre 2026 il database è PostgreSQL, con schema versionato da Flyway.
 
 ## Flusso obiettivo v0.1
 
@@ -101,8 +101,8 @@ La v0.1 termina quando un job può essere creato, elaborato e concluso con un es
 
 ## Implementato e ancora mancante
 
-- Implementati: entity JPA, `GeneratePdfWork`, modello `GeneratedPDFResult`, repository, `POST /jobs`, `GET /jobs/{id}` e `JobMapper` (MapStruct) per `Job -> JobResponse`.
-- `GeneratedPDFResult` è un modello persistente, non prova che un PDF venga già generato.
+- Implementati: entity JPA, `PdfJobInput`, modello `PdfJobResult`, repository, `POST /jobs`, `GET /jobs/{id}` e `JobMapper` (MapStruct) per `Job -> JobResponse`.
+- `PdfJobResult` (`title`, `description`) è un modello persistente, non prova che un PDF venga già generato.
 - `JobWorker` ascolta `JobCreatedEvent` dopo il commit (`@Async`) e porta il Job a `PROCESSING`; non esegue ancora lavori: Processor/Executor, `COMPLETED`/`FAILED` e gestione del risultato non sono operativi.
 - `GET /jobs/{id}` restituisce un DTO e risponde 404 strutturato se il Job non esiste; la verifica in locale su PostgreSQL è riportata nella scheda del portfolio.
 - L'API è documentata con Swagger UI (springdoc). Non è presente un frontend. Non sono ancora implementati autenticazione, Redis o messaging.
@@ -135,7 +135,7 @@ Su Render, nel servizio `jobflow`:
 ./mvnw test
 ```
 
-Il repository contiene 12 test: avvio del contesto (`contextLoads`, richiede PostgreSQL), `JobServiceTest` (6, Mockito) e `JobControllerTest` (5, `@WebMvcTest`, service mockato). Gli 11 test senza database sono passati il 22 dicembre 2026. La verifica manuale di creazione/persistenza è documentata; mancano test per repository, worker e listener.
+Il repository contiene 12 test: avvio del contesto (`contextLoads`, richiede PostgreSQL), `JobServiceTest` (6, Mockito) e `JobControllerTest` (5, `@WebMvcTest`, service mockato). Tutti i 12 test sono passati il 22 dicembre 2026 con un PostgreSQL 16 locale. La verifica manuale di creazione/persistenza è documentata; mancano test per repository, worker e listener.
 
 ## Principi
 
