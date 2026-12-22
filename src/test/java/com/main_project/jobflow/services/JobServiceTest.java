@@ -7,9 +7,14 @@ import com.main_project.jobflow.exception.StatusJobNotAllowedException;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
 import com.main_project.jobflow.models.inputs.PdfJobInput;
+import com.main_project.jobflow.models.results.PdfJobResult;
 import com.main_project.jobflow.repository.JobRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -105,5 +110,73 @@ class JobServiceTest {
         assertThatThrownBy(()-> jobService.markAsProcessing(1L))
                 .isInstanceOf(StatusJobNotAllowedException.class)
                 .hasMessageContaining("Job " + job.getId() + " non è in CREATED ma in " + job.getStatus());
+    }
+
+    @Test
+    void markAsCompleted_storesResultAndMovesProcessingJobToCompleted() {
+        Job job = jobIn(StatusJob.PROCESSING);
+        PdfJobResult result = PdfJobResult.builder().title("titolo").description("descrizione").build();
+
+        jobService.markAsCompleted(1L, result);
+
+        assertThat(job.getStatus()).isEqualTo(StatusJob.COMPLETED);
+        assertThat(job.getResult()).isSameAs(result);
+        assertThat(job.getFailureReason()).isNull();
+    }
+
+    @Test
+    void markAsFailed_storesReasonAndMovesProcessingJobToFailed() {
+        Job job = jobIn(StatusJob.PROCESSING);
+
+        jobService.markAsFailed(1L, "font non disponibile");
+
+        assertThat(job.getStatus()).isEqualTo(StatusJob.FAILED);
+        assertThat(job.getFailureReason()).isEqualTo("font non disponibile");
+        assertThat(job.getResult()).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = StatusJob.class, names = "PROCESSING", mode = EnumSource.Mode.EXCLUDE)
+    void markAsCompleted_rejectsJobNotInProcessing(StatusJob status) {
+        Job job = jobIn(status);
+        PdfJobResult result = PdfJobResult.builder().title("titolo").description("descrizione").build();
+
+        assertThatThrownBy(() -> jobService.markAsCompleted(1L, result))
+                .isInstanceOf(StatusJobNotAllowedException.class)
+                .hasMessageContaining("non è in PROCESSING ma in " + status);
+        assertThat(job.getStatus()).isEqualTo(status);
+        assertThat(job.getResult()).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = StatusJob.class, names = "PROCESSING", mode = EnumSource.Mode.EXCLUDE)
+    void markAsFailed_rejectsJobNotInProcessing(StatusJob status) {
+        Job job = jobIn(status);
+
+        assertThatThrownBy(() -> jobService.markAsFailed(1L, "font non disponibile"))
+                .isInstanceOf(StatusJobNotAllowedException.class)
+                .hasMessageContaining("non è in PROCESSING ma in " + status);
+        assertThat(job.getStatus()).isEqualTo(status);
+        assertThat(job.getFailureReason()).isNull();
+    }
+
+    @Test
+    void markAsCompleted_rejectsMissingResult() {
+        assertThatThrownBy(() -> jobService.markAsCompleted(1L, null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void markAsFailed_rejectsMissingReason(String reason) {
+        assertThatThrownBy(() -> jobService.markAsFailed(1L, reason))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private Job jobIn(StatusJob status) {
+        Job job = Job.builder().id(1L).name("job1").status(status).build();
+        when(jobRepository.findById(1L)).thenReturn(Optional.of(job));
+        return job;
     }
 }

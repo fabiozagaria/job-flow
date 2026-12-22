@@ -46,6 +46,17 @@ class JobControllerTest {
     }
 
     @Test
+    void getById_returnsFailureReasonOfFailedJob() throws Exception {
+        when(jobService.findById(2L)).thenReturn(Job.builder()
+                .id(2L).name("job2").status(StatusJob.FAILED).failureReason("font non disponibile").build());
+
+        mockMvc.perform(get("/jobs/2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.failureReason").value("font non disponibile"));
+    }
+
+    @Test
     void getById_returns404WhenMissing() throws Exception {
         when(jobService.findById(99L)).thenThrow(new JobNotFoundException("Id non trovato!"));
 

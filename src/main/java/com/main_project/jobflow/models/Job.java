@@ -23,11 +23,13 @@ public class Job {
     @JoinColumn(name = "input_id")
     private JobInput input;
 
-    @OneToOne
+    @OneToOne(cascade = CascadeType.PERSIST)
     @JoinColumn(name = "result_id")
     private JobResult result;
 
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     private StatusJob status;
+
+    private String failureReason;
 }

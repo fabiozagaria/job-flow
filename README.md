@@ -103,7 +103,7 @@ La v0.1 termina quando un job può essere creato, elaborato e concluso con un es
 
 - Implementati: entity JPA, `PdfJobInput`, modello `PdfJobResult`, repository, `POST /jobs`, `GET /jobs/{id}` e `JobMapper` (MapStruct) per `Job -> JobResponse`.
 - `PdfJobResult` (`title`, `description`) è un modello persistente, non prova che un PDF venga già generato.
-- `JobWorker` ascolta `JobCreatedEvent` dopo il commit (`@Async`) e porta il Job a `PROCESSING`; non esegue ancora lavori: Processor/Executor, `COMPLETED`/`FAILED` e gestione del risultato non sono operativi.
+- `JobWorker` ascolta `JobCreatedEvent` dopo il commit (`@Async`) e porta il Job a `PROCESSING`. `JobService` sa registrare `COMPLETED` (con il risultato) e `FAILED` (con `failureReason`, visibile in `GET /jobs/{id}`), ma il worker non esegue ancora lavori e non chiama queste transizioni.
 - `GET /jobs/{id}` restituisce un DTO e risponde 404 strutturato se il Job non esiste; la verifica in locale su PostgreSQL è riportata nella scheda del portfolio.
 - L'API è documentata con Swagger UI (springdoc). Non è presente un frontend. Non sono ancora implementati autenticazione, Redis o messaging.
 
@@ -135,7 +135,7 @@ Su Render, nel servizio `jobflow`:
 ./mvnw test
 ```
 
-Il repository contiene 12 test: avvio del contesto (`contextLoads`, richiede PostgreSQL), `JobServiceTest` (6, Mockito) e `JobControllerTest` (5, `@WebMvcTest`, service mockato). Tutti i 12 test sono passati il 22 dicembre 2026 con un PostgreSQL 16 locale. La verifica manuale di creazione/persistenza è documentata; mancano test per repository, worker e listener.
+Il repository contiene 27 test: `JobServiceTest` (18 esecuzioni, Mockito), `JobControllerTest` (6, `@WebMvcTest`, service mockato), `JobServiceIntegrationTest` (2) e `contextLoads` (1); gli ultimi tre richiedono PostgreSQL. Tutti sono passati il 22 dicembre 2026 con un PostgreSQL 16 locale. La verifica manuale di creazione/persistenza è documentata; mancano test per worker e listener.
 
 ## Principi
 
@@ -150,4 +150,4 @@ Il repository contiene 12 test: avvio del contesto (`contextLoads`, richiede Pos
 
 **In sviluppo — creazione, persistenza e lettura del Job, passaggio asincrono a `PROCESSING`, Swagger UI e deploy su Render (database su Neon) implementati.**
 
-Prossimo passo: transizioni a `COMPLETED`/`FAILED` in `JobService` con i test, poi guard idempotente e test del listener, poi Processor PDF e `ProcessorRegistry`.
+Prossimo passo: guard idempotente e test del listener, poi `ProcessorRegistry`, processor PDF simulato e chiamata delle transizioni dal worker.
