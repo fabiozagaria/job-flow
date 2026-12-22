@@ -20,14 +20,16 @@ public class Job {
     private String name;
 
     @OneToOne(cascade = CascadeType.PERSIST)
-    @JoinColumn(name = "work_id")
-    private Work work;
+    @JoinColumn(name = "input_id")
+    private JobInput input;
 
-    @OneToOne
+    @OneToOne(cascade = CascadeType.PERSIST)
     @JoinColumn(name = "result_id")
-    private Result result;
+    private JobResult result;
 
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     private StatusJob status;
+
+    private String failureReason;
 }

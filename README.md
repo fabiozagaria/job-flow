@@ -2,7 +2,7 @@
 
 ## English overview
 
-An alpha Spring Boot API for creating and tracking background jobs in PostgreSQL. The worker moves new jobs to `PROCESSING` asynchronously. Executing jobs and recording terminal results are in development.
+An alpha Spring Boot API for creating and tracking background jobs in PostgreSQL. A worker runs each new job asynchronously through a simulated PDF processor and records it as `COMPLETED` or `FAILED` with a reason. No real PDF is generated, and `GET /jobs/{id}` returns the simulated result.
 
 [HTTP endpoints](#api-implementata) · [Local setup](#avvio-locale) · [First contribution](https://github.com/fabiozagaria/job-flow/issues/10)
 
@@ -25,20 +25,20 @@ Job
 ├── id
 ├── name
 ├── status
-├── work
+├── input
 └── result
 
-Work
-└── GeneratePdfWork
+JobInput
+└── PdfJobInput
     ├── title
     └── textBody
 ```
 
-`Work` e `Result` sono entity astratte persistite con strategia JPA `JOINED`. Il `Job` mantiene associazioni unidirezionali `@OneToOne` verso Work e Result. La relazione Job → Work usa `CascadeType.PERSIST`: un nuovo Work posseduto dal Job viene persistito insieme al Job senza estendere inutilmente il cascade ad altre operazioni.
+`JobInput` e `JobResult` sono entity astratte persistite con strategia JPA `JOINED`. Il `Job` mantiene associazioni unidirezionali `@OneToOne` verso di loro. La relazione Job → JobInput usa `CascadeType.PERSIST`: un nuovo input posseduto dal Job viene persistito insieme al Job senza estendere inutilmente il cascade ad altre operazioni.
 
 `StatusJob` è persistito come stringa e contiene `CREATED`, `PROCESSING`, `COMPLETED` e `FAILED`.
 
-Il Work descrive **cosa va fatto**. L'elaborazione sarà responsabilità di un `Processor<I, O>` specializzato; il Worker dovrà orchestrare il lifecycle senza contenere logica specifica della generazione PDF.
+Il JobInput descrive **cosa va fatto**, il JobResult cosa è stato prodotto. L'elaborazione sarà responsabilità di un `Processor<I, O>` specializzato; il Worker dovrà orchestrare il lifecycle senza contenere logica specifica della generazione PDF.
 
 ## API implementata
 
@@ -49,11 +49,11 @@ POST /jobs
 GET /jobs/{id}
 ```
 
-La request usa `CreatePdfJobRequest` con Bean Validation. Il backend costruisce `GeneratePdfWork` e `Job`, assegna autonomamente lo stato iniziale `CREATED` e persiste il Job tramite `JobRepository`.
+La request usa `CreatePdfJobRequest` con Bean Validation. Il backend costruisce `PdfJobInput` e `Job`, assegna autonomamente lo stato iniziale `CREATED` e persiste il Job tramite `JobRepository`.
 
 La risposta usa `JobResponse`, include l'id generato, il nome e lo stato, restituisce **201 Created** e un header `Location` riferito alla risorsa creata.
 
-La persistenza è stata verificata manualmente con Postman (28 settembre 2026, allora su MySQL): il Job e il relativo GeneratePdfWork vengono salvati correttamente tramite cascade. Dal 17 novembre 2026 il database è PostgreSQL, con schema versionato da Flyway.
+La persistenza è stata verificata manualmente con Postman (28 settembre 2026, allora su MySQL): il Job e il relativo input (allora `GeneratePdfWork`) vengono salvati correttamente tramite cascade. Dal 17 novembre 2026 il database è PostgreSQL, con schema versionato da Flyway.
 
 ## Flusso obiettivo v0.1
 
@@ -70,9 +70,9 @@ Worker
   |
 PROCESSING
   |
-Processor genera PDF
+Processor (PDF simulato)
   |
-COMPLETED ----> risultato disponibile
+COMPLETED ----> risultato salvato
      \
       -> FAILED
 ```
@@ -83,27 +83,27 @@ COMPLETED ----> risultato disponibile
 
 Il primo slice di creazione e persistenza è verificato. `GET /jobs/{id}` è implementato e coperto da test automatici (200, 404 con `APIError` `JOB_NOT_FOUND`); secondo la scheda del portfolio del 17 novembre è stato verificato anche in locale su PostgreSQL.
 
-Il dispatch asincrono in-process è in piedi: `JobCreatedEvent` dopo il commit e `JobWorker` (`@Async`) portano il Job a `PROCESSING`. Resta da completare il ciclo fino a `COMPLETED` o `FAILED`.
+Il ciclo asincrono in-process è completo: `JobCreatedEvent` dopo il commit, `JobWorker` (`@Async`) porta il Job a `PROCESSING`, chiama il processor PDF simulato e registra `COMPLETED` con il risultato o `FAILED` con il motivo. La simulazione si regola con `jobflow.processor.delay` (default `5s`) e `jobflow.processor.failure-rate` (default `0.3`). Al massimo 5 job sono in lavorazione insieme (`spring.task.execution.pool.core-size=5`); gli altri aspettano in `CREATED`, nella coda in memoria e senza tetto dell'executor di Spring: se l'app si riavvia, i job in attesa o in lavorazione restano in `CREATED` o `PROCESSING`.
 
 Redis verrà studiato e introdotto solo con una responsabilità concreta; PostgreSQL rimane la source of truth dei Job.
 
-La rappresentazione dell'errore di un Job fallito è intenzionalmente rimandata a quando verrà implementato il percorso `FAILED`.
+Il motivo di un Job fallito sta in `Job.failureReason` ed è restituito da `GET /jobs/{id}`.
 
 ## Scope v0.1
 
 1. Verifica a runtime di `GET /jobs/{id}` su ID esistente e inesistente: fatta in locale su PostgreSQL secondo la scheda del portfolio; la logica è coperta anche da test automatici.
-2. Implementare un Processor PDF concreto.
-3. Eseguire il lavoro con Worker/Executor in-process.
-4. Gestire `PROCESSING`, `COMPLETED` e `FAILED` e persistere risultato o errore.
-5. Recuperare il risultato e verificare il percorso di successo e quello di fallimento.
+2. Processor PDF simulato: fatto.
+3. Esecuzione con Worker in-process: fatta.
+4. `PROCESSING`, `COMPLETED` e `FAILED` con risultato o errore persistiti: fatto.
+5. Recuperare il risultato con `GET /jobs/{id}`: fatto. I percorsi di successo e fallimento sono verificati dai test.
 
 La v0.1 termina quando un job può essere creato, elaborato e concluso con un esito verificabile. Realtime, retry complessi, cancellazione, Redis, RabbitMQ, separazione API/worker e Spring AI restano opzioni successive, da scegliere soltanto per un problema concreto.
 
 ## Implementato e ancora mancante
 
-- Implementati: entity JPA, `GeneratePdfWork`, modello `GeneratedPDFResult`, repository, `POST /jobs`, `GET /jobs/{id}` e `JobMapper` (MapStruct) per `Job -> JobResponse`.
-- `GeneratedPDFResult` è un modello persistente, non prova che un PDF venga già generato.
-- `JobWorker` ascolta `JobCreatedEvent` dopo il commit (`@Async`) e porta il Job a `PROCESSING`; non esegue ancora lavori: Processor/Executor, `COMPLETED`/`FAILED` e gestione del risultato non sono operativi.
+- Implementati: entity JPA, `PdfJobInput`, modello `PdfJobResult`, repository, `POST /jobs`, `GET /jobs/{id}` e `JobMapper` (MapStruct) per `Job -> JobResponse`.
+- `PdfJobResult` (`title`, `description`) è prodotto dal processor simulato: nessun file PDF viene generato.
+- `JobWorker` ascolta `JobCreatedEvent` dopo il commit (`@Async`) e porta il Job fino a `COMPLETED` o `FAILED`, chiamando il processor fuori da ogni transazione.
 - `GET /jobs/{id}` restituisce un DTO e risponde 404 strutturato se il Job non esiste; la verifica in locale su PostgreSQL è riportata nella scheda del portfolio.
 - L'API è documentata con Swagger UI (springdoc). Non è presente un frontend. Non sono ancora implementati autenticazione, Redis o messaging.
 
@@ -135,7 +135,7 @@ Su Render, nel servizio `jobflow`:
 ./mvnw test
 ```
 
-Il repository contiene 11 test: avvio del contesto (`contextLoads`, richiede PostgreSQL), `JobServiceTest` (5, Mockito) e `JobControllerTest` (5, `@WebMvcTest`, service mockato). I 10 test senza database sono passati il 17 novembre 2026. La verifica manuale di creazione/persistenza è documentata; mancano test per repository, worker, listener e per `markAsProcessing` su un job non in `CREATED`.
+Il repository contiene 36 test: `JobServiceTest` (18 esecuzioni, Mockito), `JobControllerTest` (8, `@WebMvcTest`, service mockato), `PdfJobProcessorTest` (3), `JobServiceIntegrationTest` (2), `JobWorkerIntegrationTest` (4) e `contextLoads` (1); gli ultimi tre gruppi richiedono PostgreSQL. Tutti sono passati il 22 dicembre 2026 con un PostgreSQL 16 locale. La verifica manuale di creazione/persistenza è documentata.
 
 ## Principi
 
@@ -148,6 +148,6 @@ Il repository contiene 11 test: avvio del contesto (`contextLoads`, richiede Pos
 
 ## Stato
 
-**In sviluppo — creazione, persistenza e lettura del Job, passaggio asincrono a `PROCESSING`, Swagger UI e deploy su Render (database su Neon) implementati.**
+**In sviluppo — creazione e lettura del Job, ciclo asincrono fino a `COMPLETED`/`FAILED` con processor simulato, Swagger UI e deploy su Render (database su Neon) implementati.**
 
-Prossimo passo: guard idempotente in `markAsProcessing`, poi Processor PDF, `ProcessorRegistry` e transizioni a `COMPLETED`/`FAILED`.
+Prossimo passo: `ProcessorRegistry`.

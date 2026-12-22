@@ -2,9 +2,11 @@ package com.main_project.jobflow.controllers;
 
 import com.main_project.jobflow.exception.GlobalExceptionHandler;
 import com.main_project.jobflow.exception.JobNotFoundException;
+import com.main_project.jobflow.exception.StatusJobNotAllowedException;
 import com.main_project.jobflow.mapper.JobMapperImpl;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
+import com.main_project.jobflow.models.results.PdfJobResult;
 import com.main_project.jobflow.dto.CreatePdfJobRequest;
 import com.main_project.jobflow.services.JobService;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -42,7 +45,44 @@ class JobControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.name").value("job1"))
-                .andExpect(jsonPath("$.status").value("CREATED"));
+                .andExpect(jsonPath("$.status").value("CREATED"))
+                .andExpect(jsonPath("$.result").value(nullValue()));
+    }
+
+    @Test
+    void getById_returnsResultOfCompletedJob() throws Exception {
+        when(jobService.findById(4L)).thenReturn(Job.builder()
+                .id(4L).name("job4").status(StatusJob.COMPLETED)
+                .result(PdfJobResult.builder().title("ciao").description("descrizione").build())
+                .build());
+
+        mockMvc.perform(get("/jobs/4"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.result.title").value("ciao"))
+                .andExpect(jsonPath("$.result.description").value("descrizione"));
+    }
+
+    @Test
+    void getById_returnsFailureReasonOfFailedJob() throws Exception {
+        when(jobService.findById(2L)).thenReturn(Job.builder()
+                .id(2L).name("job2").status(StatusJob.FAILED).failureReason("font non disponibile").build());
+
+        mockMvc.perform(get("/jobs/2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.failureReason").value("font non disponibile"));
+    }
+
+    @Test
+    void statusConflict_returns409() throws Exception {
+        // Nessun endpoint cambia lo stato: il service finto lancia l'eccezione per provare l'handler.
+        when(jobService.findById(3L)).thenThrow(new StatusJobNotAllowedException("transizione non ammessa"));
+
+        mockMvc.perform(get("/jobs/3"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorName").value("STATUS_JOB_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.msg").value("transizione non ammessa"));
     }
 
     @Test

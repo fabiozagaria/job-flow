@@ -5,6 +5,8 @@ import com.main_project.jobflow.models.StatusJob;
 public record JobResponse(
         Long id,
         String name,
-        StatusJob status
+        StatusJob status,
+        String failureReason,
+        JobResultResponse result
 ) {
 }
