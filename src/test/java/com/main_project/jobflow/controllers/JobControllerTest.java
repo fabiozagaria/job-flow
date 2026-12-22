@@ -2,6 +2,7 @@ package com.main_project.jobflow.controllers;
 
 import com.main_project.jobflow.exception.GlobalExceptionHandler;
 import com.main_project.jobflow.exception.JobNotFoundException;
+import com.main_project.jobflow.exception.StatusJobNotAllowedException;
 import com.main_project.jobflow.mapper.JobMapperImpl;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
@@ -54,6 +55,17 @@ class JobControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("FAILED"))
                 .andExpect(jsonPath("$.failureReason").value("font non disponibile"));
+    }
+
+    @Test
+    void statusConflict_returns409() throws Exception {
+        // Nessun endpoint cambia lo stato: il service finto lancia l'eccezione per provare l'handler.
+        when(jobService.findById(3L)).thenThrow(new StatusJobNotAllowedException("transizione non ammessa"));
+
+        mockMvc.perform(get("/jobs/3"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorName").value("STATUS_JOB_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.msg").value("transizione non ammessa"));
     }
 
     @Test

@@ -36,7 +36,7 @@ public class GlobalExceptionHandler {
     ResponseEntity<APIError> handleStatusJobNotAllowed(
             StatusJobNotAllowedException exception
     ) {
-        HttpStatus status = HttpStatus.NOT_ACCEPTABLE;
+        HttpStatus status = HttpStatus.CONFLICT;
         String uri = ServletUriComponentsBuilder
                 .fromCurrentRequest()
                 .build().toUri().toString();
