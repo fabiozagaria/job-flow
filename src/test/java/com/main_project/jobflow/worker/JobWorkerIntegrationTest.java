@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -99,9 +99,9 @@ class JobWorkerIntegrationTest {
 
     @Test
     void onlyFiveJobsRunAtOnceAndTheOthersWaitInArrivalOrder() {
-        CountDownLatch release = new CountDownLatch(1);
+        Semaphore release = new Semaphore(0);
         when(processor.process(any())).thenAnswer(invocation -> {
-            release.await(10, TimeUnit.SECONDS);
+            release.tryAcquire(10, TimeUnit.SECONDS);
             return PdfJobResult.builder().title("ciao").description("descrizione").build();
         });
 
@@ -115,8 +115,15 @@ class JobWorkerIntegrationTest {
                 assertThat(createdJobs.subList(0, 5)).allSatisfy(id -> assertStatus(id, StatusJob.PROCESSING));
                 assertThat(createdJobs.subList(5, 7)).allSatisfy(id -> assertStatus(id, StatusJob.CREATED));
             });
+
+            // Si libera un solo posto: deve prenderlo il sesto, mentre il settimo aspetta ancora.
+            release.release(1);
+            await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+                assertStatus(createdJobs.get(5), StatusJob.PROCESSING);
+                assertStatus(createdJobs.get(6), StatusJob.CREATED);
+            });
         } finally {
-            release.countDown();
+            release.release(7);
         }
 
         createdJobs.forEach(id -> awaitEnd(id));
