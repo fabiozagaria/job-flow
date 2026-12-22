@@ -93,7 +93,9 @@ class JobServiceTest {
     void markAsProcessing_movesCreatedJobToProcessing() {
         Job job = Job.builder().id(1L).name("job1").status(StatusJob.CREATED).build();
         when(jobRepository.findById(1L)).thenReturn(Optional.of(job));
-        jobService.markAsProcessing(job.getId());
+        PdfJobInput input = PdfJobInput.builder().title("titolo").textBody("corpo").build();
+        job.setInput(input);
+        assertThat(jobService.markAsProcessing(job.getId())).isSameAs(input);
         assertThat(job.getStatus()).isEqualTo(StatusJob.PROCESSING);
 
     }

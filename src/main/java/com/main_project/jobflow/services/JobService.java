@@ -5,6 +5,7 @@ import com.main_project.jobflow.events.JobCreatedEvent;
 import com.main_project.jobflow.exception.JobNotFoundException;
 import com.main_project.jobflow.exception.StatusJobNotAllowedException;
 import com.main_project.jobflow.models.Job;
+import com.main_project.jobflow.models.JobInput;
 import com.main_project.jobflow.models.JobResult;
 import com.main_project.jobflow.models.StatusJob;
 
@@ -49,9 +50,10 @@ public class JobService {
     }
 
     @Transactional
-    public void markAsProcessing(long jobId) {
+    public JobInput markAsProcessing(long jobId) {
         var job = findJobIn(jobId, StatusJob.CREATED);
         job.setStatus(StatusJob.PROCESSING);
+        return job.getInput();
     }
 
     @Transactional

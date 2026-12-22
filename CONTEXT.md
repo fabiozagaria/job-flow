@@ -26,17 +26,18 @@ Un client crea un job e JobFlow riesce a elaborarlo asincronamente fino a uno st
 - `CreatePdfJobRequest` implementato come record con Bean Validation.
 - `JobService.createPdfJob(...)` costruisce PdfJobInput e Job, assegna `CREATED`, salva il Job e pubblica `JobCreatedEvent(jobId)` dentro la transazione.
 - `JobWorker` è un bean con `@TransactionalEventListener(AFTER_COMMIT)` + `@Async` su `handleJobCreated`: parte solo dopo il commit e gira su un thread separato (verificato: `task-1`). `SpringConfig` abilita `@EnableAsync`.
-- `JobService.markAsProcessing(long jobId)` (`@Transactional`): legge il Job, lancia `StatusJobNotAllowedException` (messaggio con id e stato) se non è `CREATED`, altrimenti lo porta a `PROCESSING` (dirty checking, nessuna `save`). Il worker la chiama. Verificato a runtime il 1 novembre 2026 (allora su MySQL): dopo `POST /jobs` lo status è `PROCESSING`.
+- `JobService.markAsProcessing(long jobId)` (`@Transactional`): legge il Job, lancia `StatusJobNotAllowedException` (messaggio con id e stato) se non è `CREATED`, altrimenti lo porta a `PROCESSING` (dirty checking, nessuna `save`) e restituisce il suo `JobInput`.
 - `GlobalExceptionHandler` mappa anche `StatusJobNotAllowedException` su 409 (`errorName=STATUS_JOB_NOT_ALLOWED`). Oggi nessun endpoint cambia lo stato, quindi quel ramo non è raggiungibile da HTTP: serve se un giorno ci sarà.
-- `JobService.markAsCompleted(jobId, result)` e `markAsFailed(jobId, failureReason)` (`@Transactional`): solo da `PROCESSING`, altrimenti `StatusJobNotAllowedException`; risultato `null` o motivo vuoto → `IllegalArgumentException`. Nessuno le chiama ancora: a runtime il job resta in `PROCESSING`. `Job.result` usa `CascadeType.PERSIST` (senza, Hibernate lancia `TransientPropertyValueException` al flush, e i test con Mockito non lo vedono).
+- `JobService.markAsCompleted(jobId, result)` e `markAsFailed(jobId, failureReason)` (`@Transactional`): solo da `PROCESSING`, altrimenti `StatusJobNotAllowedException`; risultato `null` o motivo vuoto → `IllegalArgumentException`. Le chiama `JobWorker`. `Job.result` usa `CascadeType.PERSIST` (senza, Hibernate lancia `TransientPropertyValueException` al flush, e i test con Mockito non lo vedono).
 - `JobController` espone `POST /jobs` e `GET /jobs/{id}`; entrambi restituiscono `JobResponse` (`id`, `name`, `status`, `failureReason`; il risultato non è ancora esposto) tramite `JobMapper`.
 - `JobMapper` (MapStruct, `componentModel = "spring"`) mappa `Job -> JobResponse`; `JobMapperImpl` è generato in compilazione.
 - `GET /jobs/{id}`: `JobService.findById` lancia `JobNotFoundException`; `GlobalExceptionHandler` risponde 404 con `APIError` (`errorName=JOB_NOT_FOUND`, `path`, `msg`, `status`, `timestamp`).
 - `POST /jobs` usa `ResponseEntity.created(...)`; Location viene costruita per la risorsa creata.
-- Test automatici (28, tutti passati il 22 dicembre 2026 con un PostgreSQL 16 locale): `JobServiceTest` (18 esecuzioni, Mockito), `JobControllerTest` (7, `@WebMvcTest` con service mockato), `JobServiceIntegrationTest` (2, richiede PostgreSQL: salvataggio del risultato e del motivo) e `JobflowApplicationTests` (`contextLoads`, richiede PostgreSQL). Lo stesso giorno la `V2` è stata applicata a un database `V1` con un job già salvato. `V2` e `V3` non verificate su Neon. Non esiste un test del listener.
+- Test automatici (34, tutti passati il 22 dicembre 2026 con un PostgreSQL 16 locale): `JobServiceTest` (18 esecuzioni, Mockito), `JobControllerTest` (7, `@WebMvcTest` con service mockato), `PdfJobProcessorTest` (3), `JobServiceIntegrationTest` (2, PostgreSQL), `JobWorkerIntegrationTest` (3, PostgreSQL: dall'evento allo stato finale, con processor mockato; cancella i job che crea) e `contextLoads` (PostgreSQL). Lo stesso giorno la `V2` è stata applicata a un database `V1` con un job già salvato. `V2` e `V3` non verificate su Neon.
 - Test manuale eseguito con Postman: `POST /jobs` ha restituito **201 Created**, id generato e status `CREATED`.
 - Persistenza verificata a mano su MySQL (28 settembre 2026, prima della migrazione a PostgreSQL): Job e GeneratePdfWork risultano salvati correttamente tramite cascade.
-- `PdfJobResult` (tabella `pdf_job_results`) esiste come entity, ma nessun codice la produce. `Processor<I, O>` esiste solo come interfaccia; `ProcessorRegistry` e un processor concreto non sono ancora implementati. Le transizioni a `COMPLETED`/`FAILED` esistono nel service, ma il worker non le chiama ancora.
+- `PdfJobProcessor` (`Processor<PdfJobInput, PdfJobResult>`) è simulato: attende `jobflow.processor.delay` (5s), poi fallisce con probabilità `jobflow.processor.failure-rate` (0.3) con un motivo scelto da una lista, oppure restituisce un `PdfJobResult` con descrizione ricavata dal titolo. `JobWorker` lo chiama fuori da ogni transazione: `JobProcessingException` → `FAILED` con il suo messaggio; qualsiasi altra `RuntimeException` → log con stack trace e `FAILED` con un motivo generico. Il worker fa un cast a `PdfJobInput`, provvisorio finché non c'è `ProcessorRegistry`.
+- Coda: l'executor di Spring (8 thread, coda in memoria illimitata). Verificato il 22 dicembre 2026 con 10 job: 8 in `PROCESSING` e 2 in `CREATED`, poi tutti conclusi. Limite noto: dopo un riavvio i job in `CREATED` o `PROCESSING` restano lì; lo stesso se fallisce il salvataggio dell'esito.
 - Swagger UI: `OpenApiConfig` (springdoc) descrive l'API; `server.forward-headers-strategy=framework` fa usare gli header del proxy, così «Try it out» e `Location` puntano a https.
 - Deploy: `Dockerfile` multi-stage (Java 21), `docker-compose.yml` (postgres:17 + app), `docker-entrypoint.sh` che converte `DATABASE_URL` nell'URL JDBC (senza parametri) e ne ricava `DB_USER`/`DB_PASSWORD` se mancano; un `DATABASE_URL` che non inizia con `postgresql://` o `postgres://` (es. il formato JDBC di Neon) ferma l'avvio senza stampare il valore, e Blueprint `render.yaml` (solo il web Docker: `DATABASE_URL` e `SPRING_PROFILES_ACTIVE` si impostano a mano).
 - Database su Neon dal 19 novembre 2026, al posto di `jobflow-db` (PostgreSQL Free di Render, scadeva dopo 30 giorni): progetto `jobflow` (`cool-band-65912836`, `aws-eu-central-1`), branch `main`, PostgreSQL 18.7. Profilo `neon` (`application-neon.properties`): TLS `verify-full`, `channelBinding=require`, pool di massimo 3 connessioni senza connessioni a riposo. `neon.ts` e `package.json` servono solo alla CLI `neon`. Verificato: 11 test passati con PostgreSQL 18; `docker-entrypoint.sh` avviato due volte con `SPRING_PROFILES_ACTIVE=neon` su PostgreSQL 18.7 locale (TLS spento solo per la prova): Flyway applica V1 e poi trova lo schema aggiornato, `POST /jobs` crea il Job e `GET /jobs/1` lo ritrova dopo il riavvio, `GET /jobs/999` risponde 404; con TLS imposto l'avvio contro un server senza SSL viene rifiutato; il database Neon risponde tramite l'endpoint SQL su HTTPS (ancora senza tabelle). Non verificati: connessione JDBC dell'app al database Neon reale e deploy su Render. Il vecchio `jobflow-db` resta su Render finché non lo si elimina a mano: togliendolo dal Blueprint Render non lo cancella. Secondo la scheda del portfolio è online su Render con Swagger UI (`https://jobflow-dbnm.onrender.com/swagger-ui.html`); non riverificato qui.
@@ -52,7 +53,7 @@ Un client crea un job e JobFlow riesce a elaborarlo asincronamente fino a uno st
 - JobInput = i dati in ingresso, cosa va fatto. Nomi scelti il 22 dicembre 2026: `Work`/`Result` non dicevano quale fosse input e quale output.
 - Processor = elaborazione specializzata.
 - JobResult = output prodotto. Non ripete l'input: per il PDF avrà una `description` ricavata dall'input.
-- Simulazione (decisa il 22 dicembre 2026, non implementata): un processor finto aspetta e poi riesce o fallisce a caso (circa 70/30 o 80/20); il caso decide solo l'esito, non il contenuto del risultato.
+- Simulazione (decisa e implementata il 22 dicembre 2026): un processor finto aspetta e poi riesce o fallisce a caso (circa 70/30 o 80/20); il caso decide solo l'esito, non il contenuto del risultato.
 - ProcessorRegistry = risolve il Processor compatibile senza spargere `if`/`switch` nel Worker.
 - JobWorker = orchestra lifecycle ed esecuzione.
 - Queue = eventuale meccanismo di attesa/consegna, separato dal Worker.
@@ -82,7 +83,7 @@ JobResult
     └── description
 ```
 
-Decisione del 22 dicembre 2026, implementata: il motivo del fallimento sta su `Job` (`failureReason`, nullable), non in `JobResult`, perché non è un output. Firme: `markAsCompleted(long jobId, JobResult result)` e `markAsFailed(long jobId, String failureReason)`, entrambe solo da `PROCESSING`. Nella simulazione (da fare) il motivo sarà scelto a caso da una piccola lista.
+Decisione del 22 dicembre 2026, implementata: il motivo del fallimento sta su `Job` (`failureReason`, nullable), non in `JobResult`, perché non è un output. Firme: `markAsCompleted(long jobId, JobResult result)` e `markAsFailed(long jobId, String failureReason)`, entrambe solo da `PROCESSING`. Nella simulazione il motivo è scelto a caso da una piccola lista.
 
 ## Primo slice di persistenza (28 settembre 2026, storico)
 
@@ -104,15 +105,14 @@ Allora `PdfJobInput` si chiamava `GeneratePdfWork`. Questo incremento è verific
 
 ## WIP / punto preciso di ripresa
 
-**Completare il ciclo del worker: `PROCESSING -> COMPLETED | FAILED`.**
+**Ciclo del worker completo in locale: lo Sprint Goal è raggiunto con un processor simulato.**
 
-Risolto in tutor mode: domande 1 (worker `AFTER_COMMIT`), 2 (i cambi di stato stanno in metodi transazionali di `JobService`, non nel worker: su `task-1` non c'è transazione) e 5 (`@Async` per ora, Executor dedicato rimandato).
+Risolto in tutor mode: domande 1 (worker `AFTER_COMMIT`), 2 (i cambi di stato stanno in metodi transazionali di `JobService`, non nel worker: su `task-1` non c'è transazione), 5 (`@Async` per ora, Executor dedicato rimandato) e 4 (il worker cattura l'errore del processor e chiama `markAsFailed`).
 
 Da fare, nell'ordine:
 
-1. Completare i flussi: processor PDF finto (attesa fuori da ogni transazione, esito a caso), worker che chiama `markAsCompleted` o `markAsFailed`, test d'integrazione del listener.
-2. Domanda 4: dove catturare l'errore del processor per chiamare `markAsFailed`. Oggi un'eccezione su `task-1` non la vede nessuno, perché il client ha già ricevuto 201. Va decisa insieme al punto 1.
-3. Domanda 3: `ProcessorRegistry` per risolvere il `Processor` dal tipo concreto di `JobInput`, senza `if`/`switch`.
+1. Esporre il risultato in `GET /jobs/{id}`.
+2. Domanda 3: `ProcessorRegistry` per risolvere il `Processor` dal tipo concreto di `JobInput`, senza `if`/`switch`.
 
 Da ricordare: `assertThat(x == y)` senza `.isTrue()`/`.isEqualTo()` non verifica niente, quindi ogni test nuovo va provato rompendo il codice. Secondo la scheda del portfolio del 17 novembre, su PostgreSQL in locale sono verificati `POST /jobs` (201), `GET /jobs/{id}` (200 e 404) e il passaggio asincrono a `PROCESSING`; non riverificato in questa sessione.
 
