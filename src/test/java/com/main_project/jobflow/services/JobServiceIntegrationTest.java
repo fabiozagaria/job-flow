@@ -1,7 +1,9 @@
 package com.main_project.jobflow.services;
 
+import com.main_project.jobflow.dto.CreatePdfJobRequest;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
+import com.main_project.jobflow.models.inputs.PdfJobInput;
 import com.main_project.jobflow.models.results.PdfJobResult;
 import com.main_project.jobflow.repository.JobRepository;
 import jakarta.persistence.EntityManager;
@@ -48,6 +50,16 @@ class JobServiceIntegrationTest {
 
         assertThat(reloaded.getStatus()).isEqualTo(StatusJob.FAILED);
         assertThat(reloaded.getFailureReason()).isEqualTo("font non disponibile");
+    }
+
+    @Test
+    void createPdfJob_persistsTheLongestTextAllowedByTheRequest() {
+        String longestText = "x".repeat(500);
+
+        long id = jobService.createPdfJob(new CreatePdfJobRequest("job1", "titolo", longestText)).getId();
+
+        assertThat(reload(id).getInput()).isInstanceOfSatisfying(PdfJobInput.class,
+                input -> assertThat(input.getTextBody()).isEqualTo(longestText));
     }
 
     private long processingJob() {
