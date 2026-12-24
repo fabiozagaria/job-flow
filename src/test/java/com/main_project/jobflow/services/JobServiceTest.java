@@ -1,5 +1,6 @@
 package com.main_project.jobflow.services;
 
+import com.main_project.jobflow.dto.CreateAudioJobRequest;
 import com.main_project.jobflow.dto.CreateImageJobRequest;
 import com.main_project.jobflow.dto.CreatePdfJobRequest;
 import com.main_project.jobflow.events.JobCreatedEvent;
@@ -7,6 +8,7 @@ import com.main_project.jobflow.exception.JobNotFoundException;
 import com.main_project.jobflow.exception.StatusJobNotAllowedException;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
+import com.main_project.jobflow.models.inputs.AudioJobInput;
 import com.main_project.jobflow.models.inputs.ImageJobInput;
 import com.main_project.jobflow.models.inputs.PdfJobInput;
 import com.main_project.jobflow.models.results.PdfJobResult;
@@ -85,6 +87,18 @@ class JobServiceTest {
         assertThat(saved.getStatus()).isEqualTo(StatusJob.CREATED);
         assertThat(saved.getInput()).isInstanceOfSatisfying(ImageJobInput.class,
                 input -> assertThat(input.getFileName()).isEqualTo("foto.jpg"));
+    }
+
+    @Test
+    void createAudioJob_savesJobInCreatedStatusWithAudioInput() {
+        when(jobRepository.save(any(Job.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Job saved = jobService.createAudioJob(new CreateAudioJobRequest("job1", "https://youtu.be/dQw4w9WgXcQ"));
+
+        assertThat(saved.getName()).isEqualTo("job1");
+        assertThat(saved.getStatus()).isEqualTo(StatusJob.CREATED);
+        assertThat(saved.getInput()).isInstanceOfSatisfying(AudioJobInput.class,
+                input -> assertThat(input.getUrl()).isEqualTo("https://youtu.be/dQw4w9WgXcQ"));
     }
 
     @Test

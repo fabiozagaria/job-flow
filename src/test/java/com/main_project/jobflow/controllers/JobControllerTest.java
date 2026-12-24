@@ -6,8 +6,10 @@ import com.main_project.jobflow.exception.StatusJobNotAllowedException;
 import com.main_project.jobflow.mapper.JobMapperImpl;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
+import com.main_project.jobflow.models.results.AudioJobResult;
 import com.main_project.jobflow.models.results.ImageJobResult;
 import com.main_project.jobflow.models.results.PdfJobResult;
+import com.main_project.jobflow.dto.CreateAudioJobRequest;
 import com.main_project.jobflow.dto.CreateImageJobRequest;
 import com.main_project.jobflow.dto.CreatePdfJobRequest;
 import com.main_project.jobflow.services.JobService;
@@ -171,6 +173,52 @@ class JobControllerTest {
                 .build());
 
         mockMvc.perform(get("/jobs/7"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.description").value("descrizione"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10s",
+            "https://youtu.be/dQw4w9WgXcQ"})
+    void postAudio_createsJobAndReturnsLocation(String url) throws Exception {
+        when(jobService.createAudioJob(new CreateAudioJobRequest("job1", url))).thenReturn(
+                Job.builder().id(8L).name("job1").status(StatusJob.CREATED).build());
+
+        mockMvc.perform(post("/jobs/audio")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"job1","url":"%s"}
+                                """.formatted(url)))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", "http://localhost/jobs/8"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "",
+            "https://example.com/watch?v=dQw4w9WgXcQ",
+            "https://youtube.com.example.com/watch?v=dQw4w9WgXcQ",
+            "http://youtu.be/dQw4w9WgXcQ",
+            "https://youtu.be/corto"})
+    void postAudio_returns400WhenUrlIsNotAYouTubeVideo(String url) throws Exception {
+        mockMvc.perform(post("/jobs/audio")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"job1","url":"%s"}
+                                """.formatted(url)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void getById_returnsResultOfCompletedAudioJob() throws Exception {
+        when(jobService.findById(9L)).thenReturn(Job.builder()
+                .id(9L).name("job9").status(StatusJob.COMPLETED)
+                .result(AudioJobResult.builder().description("descrizione").build())
+                .build());
+
+        mockMvc.perform(get("/jobs/9"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.description").value("descrizione"));
     }

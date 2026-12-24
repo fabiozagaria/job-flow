@@ -1,5 +1,6 @@
 package com.main_project.jobflow.services;
 
+import com.main_project.jobflow.dto.CreateAudioJobRequest;
 import com.main_project.jobflow.dto.CreateImageJobRequest;
 import com.main_project.jobflow.dto.CreatePdfJobRequest;
 import com.main_project.jobflow.events.JobCreatedEvent;
@@ -10,6 +11,7 @@ import com.main_project.jobflow.models.JobInput;
 import com.main_project.jobflow.models.JobResult;
 import com.main_project.jobflow.models.StatusJob;
 
+import com.main_project.jobflow.models.inputs.AudioJobInput;
 import com.main_project.jobflow.models.inputs.ImageJobInput;
 import com.main_project.jobflow.models.inputs.PdfJobInput;
 import com.main_project.jobflow.repository.JobRepository;
@@ -39,6 +41,15 @@ public class JobService {
     public Job createImageJob(CreateImageJobRequest request) {
         ImageJobInput input = ImageJobInput.builder()
                 .fileName(request.fileName())
+                .build();
+
+        return create(request.name(), input);
+    }
+
+    @Transactional
+    public Job createAudioJob(CreateAudioJobRequest request) {
+        AudioJobInput input = AudioJobInput.builder()
+                .url(request.url())
                 .build();
 
         return create(request.name(), input);

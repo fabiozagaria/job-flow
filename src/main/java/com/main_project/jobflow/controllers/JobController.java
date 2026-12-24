@@ -1,5 +1,6 @@
 package com.main_project.jobflow.controllers;
 
+import com.main_project.jobflow.dto.CreateAudioJobRequest;
 import com.main_project.jobflow.dto.CreateImageJobRequest;
 import com.main_project.jobflow.dto.CreatePdfJobRequest;
 import com.main_project.jobflow.dto.JobResponse;
@@ -37,6 +38,11 @@ public class JobController {
     @PostMapping("/image")
     public ResponseEntity<JobResponse> createImageJob(@Valid @RequestBody CreateImageJobRequest request) {
         return created(jobService.createImageJob(request));
+    }
+
+    @PostMapping("/audio")
+    public ResponseEntity<JobResponse> createAudioJob(@Valid @RequestBody CreateAudioJobRequest request) {
+        return created(jobService.createAudioJob(request));
     }
 
     // Non fromCurrentRequest(): darebbe /jobs/pdf/{id}, mentre il job si legge da /jobs/{id}.

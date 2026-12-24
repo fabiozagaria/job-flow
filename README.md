@@ -2,7 +2,7 @@
 
 ## English overview
 
-An alpha Spring Boot API for creating and tracking background jobs in PostgreSQL. A worker runs each new job asynchronously through a simulated processor (PDF generation or JPG to PNG conversion) and records it as `COMPLETED` or `FAILED` with a reason. No real file is generated, and `GET /jobs/{id}` returns the simulated result.
+An alpha Spring Boot API for creating and tracking background jobs in PostgreSQL. A worker runs each new job asynchronously through a simulated processor (PDF generation, JPG to PNG or YouTube URL to MP3 conversion) and records it as `COMPLETED` or `FAILED` with a reason. No real file is generated, and `GET /jobs/{id}` returns the simulated result.
 
 [HTTP endpoints](#api-implementata) · [Local setup](#avvio-locale) · [First contribution](https://github.com/fabiozagaria/job-flow/issues/10)
 
@@ -16,7 +16,7 @@ Un client crea un job e JobFlow riesce a elaborarlo asincronamente fino a uno st
 
 ## Primo vertical slice
 
-Il primo workload è la **generazione di un documento PDF**. Il PDF serve a verificare l'infrastruttura asincrona: non è il dominio centrale del progetto. Il secondo è la **conversione JPG → PNG**, anch'essa simulata.
+Il primo workload è la **generazione di un documento PDF**. Il PDF serve a verificare l'infrastruttura asincrona: non è il dominio centrale del progetto. Il secondo è la **conversione JPG → PNG**, il terzo **URL YouTube → MP3**: anch'essi simulati.
 
 ## Modello corrente
 
@@ -32,8 +32,10 @@ JobInput
 ├── PdfJobInput
 │   ├── title
 │   └── textBody
-└── ImageJobInput
-    └── fileName
+├── ImageJobInput
+│   └── fileName
+└── AudioJobInput
+    └── url
 ```
 
 `JobInput` e `JobResult` sono entity astratte persistite con strategia JPA `JOINED`. Il `Job` mantiene associazioni unidirezionali `@OneToOne` verso di loro. La relazione Job → JobInput usa `CascadeType.PERSIST`: un nuovo input posseduto dal Job viene persistito insieme al Job senza estendere inutilmente il cascade ad altre operazioni.
@@ -49,10 +51,11 @@ Sono presenti gli endpoint di creazione e lettura:
 ```text
 POST /jobs/pdf
 POST /jobs/image
+POST /jobs/audio
 GET /jobs/{id}
 ```
 
-Ogni tipo di lavoro ha il suo endpoint e la sua request con Bean Validation (`CreatePdfJobRequest`, `CreateImageJobRequest`); `POST /jobs` non esiste più. Il backend costruisce il `JobInput` concreto e il `Job`, assegna autonomamente lo stato iniziale `CREATED` e persiste il Job tramite `JobRepository`.
+Ogni tipo di lavoro ha il suo endpoint e la sua request con Bean Validation (`CreatePdfJobRequest`, `CreateImageJobRequest`, `CreateAudioJobRequest`); `POST /jobs` non esiste più. Il backend costruisce il `JobInput` concreto e il `Job`, assegna autonomamente lo stato iniziale `CREATED` e persiste il Job tramite `JobRepository`.
 
 La risposta usa `JobResponse`, include l'id generato, il nome e lo stato, restituisce **201 Created** e un header `Location` riferito alla risorsa creata (`/jobs/{id}`).
 
@@ -104,8 +107,8 @@ La v0.1 termina quando un job può essere creato, elaborato e concluso con un es
 
 ## Implementato e ancora mancante
 
-- Implementati: entity JPA, input e risultati PDF e immagine, `ProcessorRegistry`, repository, `POST /jobs/pdf`, `POST /jobs/image`, `GET /jobs/{id}` e `JobMapper` (MapStruct) per `Job -> JobResponse`.
-- `PdfJobResult` (`title`, `description`) è prodotto dal processor simulato: nessun file PDF viene generato. Lo stesso vale per `ImageJobResult` (`description`): nessuna immagine viene convertita.
+- Implementati: entity JPA, input e risultati PDF, immagine e audio, `ProcessorRegistry`, repository, `POST /jobs/pdf`, `POST /jobs/image`, `POST /jobs/audio`, `GET /jobs/{id}` e `JobMapper` (MapStruct) per `Job -> JobResponse`.
+- `PdfJobResult` (`title`, `description`) è prodotto dal processor simulato: nessun file PDF viene generato. Lo stesso vale per `ImageJobResult` (`description`): nessuna immagine viene convertita; e per `AudioJobResult` (`description`): YouTube non viene contattato.
 - `JobWorker` ascolta `JobCreatedEvent` dopo il commit (`@Async`) e porta il Job fino a `COMPLETED` o `FAILED`, chiamando il processor fuori da ogni transazione.
 - `GET /jobs/{id}` restituisce un DTO e risponde 404 strutturato se il Job non esiste; la verifica in locale su PostgreSQL è riportata nella scheda del portfolio.
 - L'API è documentata con Swagger UI (springdoc). Non è presente un frontend. Non sono ancora implementati autenticazione, Redis o messaging.
@@ -138,7 +141,7 @@ Su Render, nel servizio `jobflow`:
 ./mvnw test
 ```
 
-Il repository contiene 52 test: `JobServiceTest` (19 esecuzioni, Mockito), `JobControllerTest` (14, `@WebMvcTest`, service mockato), `PdfJobProcessorTest` (3), `ImageJobProcessorTest` (4), `ProcessorRegistryTest` (3), `JobWorkerTest` (1), `JobServiceIntegrationTest` (2), `JobWorkerIntegrationTest` (5) e `contextLoads` (1); gli ultimi tre gruppi richiedono PostgreSQL. Tutti sono passati il 24 dicembre 2026 con un PostgreSQL 16 locale. La verifica manuale di creazione/persistenza è documentata.
+Il repository contiene 65 test: `JobServiceTest` (20 esecuzioni, Mockito), `JobControllerTest` (23, `@WebMvcTest`, service mockato), `PdfJobProcessorTest` (3), `ImageJobProcessorTest` (4), `AudioJobProcessorTest` (2), `ProcessorRegistryTest` (3), `JobWorkerTest` (1), `JobServiceIntegrationTest` (2), `JobWorkerIntegrationTest` (6) e `contextLoads` (1); gli ultimi tre gruppi richiedono PostgreSQL. Tutti sono passati il 24 dicembre 2026 con un PostgreSQL 16 locale. La verifica manuale di creazione/persistenza è documentata.
 
 ## Principi
 
@@ -153,4 +156,4 @@ Il repository contiene 52 test: `JobServiceTest` (19 esecuzioni, Mockito), `JobC
 
 **In sviluppo — creazione e lettura del Job, ciclo asincrono fino a `COMPLETED`/`FAILED` con processor simulato, Swagger UI e deploy su Render (database su Neon) implementati.**
 
-Prossimo passo: terzo tipo di lavoro simulato, URL YouTube → MP3.
+Prossimo passo: allineare il limite di `textBody` tra request (500) e database (255).

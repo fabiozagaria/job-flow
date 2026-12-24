@@ -41,12 +41,12 @@ CREATED -> PROCESSING -> COMPLETED
 Il precedente modello `type + payload` è stato superato: il Job contiene un JobInput concreto e il suo tipo identifica il lavoro.
 
 Stato verificato nel codice (24 dicembre 2026):
-- Dominio JPA: `Job`, `JobInput` astratto con `JOINED`, `PdfJobInput` e `ImageJobInput`, `JobResult` astratto con `JOINED`, `PdfJobResult` e `ImageJobResult`, `StatusJob` persistito come stringa.
-- API: `POST /jobs/pdf` e `POST /jobs/image` (201 con `Location`) e `GET /jobs/{id}` (404 strutturato con `APIError`), documentate con Swagger UI (springdoc).
-- Asincrono in-process: `JobService` pubblica `JobCreatedEvent` dentro la transazione; `JobWorker` lo ascolta con `@TransactionalEventListener(AFTER_COMMIT)` + `@Async` e porta il Job a `PROCESSING`, chiama il processor trovato da `ProcessorRegistry` (`PdfJobProcessor` o `ImageJobProcessor`, simulati) fuori da ogni transazione e registra `COMPLETED` o `FAILED`.
-- Persistenza: PostgreSQL con schema versionato da Flyway (`db/migration`, da `V1` a `V4`) e Hibernate in `validate`. Docker (Dockerfile, `docker-compose.yml`) e Blueprint `render.yaml` per Render.
+- Dominio JPA: `Job`, `JobInput` astratto con `JOINED`, `PdfJobInput`, `ImageJobInput` e `AudioJobInput`, `JobResult` astratto con `JOINED`, `PdfJobResult`, `ImageJobResult` e `AudioJobResult`, `StatusJob` persistito come stringa.
+- API: `POST /jobs/pdf`, `POST /jobs/image` e `POST /jobs/audio` (201 con `Location`) e `GET /jobs/{id}` (404 strutturato con `APIError`), documentate con Swagger UI (springdoc).
+- Asincrono in-process: `JobService` pubblica `JobCreatedEvent` dentro la transazione; `JobWorker` lo ascolta con `@TransactionalEventListener(AFTER_COMMIT)` + `@Async` e porta il Job a `PROCESSING`, chiama il processor trovato da `ProcessorRegistry` (`PdfJobProcessor`, `ImageJobProcessor` o `AudioJobProcessor`, simulati) fuori da ogni transazione e registra `COMPLETED` o `FAILED`.
+- Persistenza: PostgreSQL con schema versionato da Flyway (`db/migration`, da `V1` a `V5`) e Hibernate in `validate`. Docker (Dockerfile, `docker-compose.yml`) e Blueprint `render.yaml` per Render.
 
-Non esistono ancora: la generazione di un PDF vero e la conversione vera delle immagini.
+Non esistono ancora: la generazione di un PDF vero e le conversioni vere di immagini e audio.
 
 La separazione prevista resta: JobInput → Processor → JobResult; ProcessorRegistry per la risoluzione; JobWorker per il lifecycle; eventuale queue separata dal Worker.
 
@@ -54,4 +54,4 @@ La separazione prevista resta: JobInput → Processor → JobResult; ProcessorRe
 
 Il ciclo `PROCESSING -> COMPLETED | FAILED` è completo in locale. Il punto preciso di ripresa e l'elenco ordinato sono in `CONTEXT.md`.
 
-Prossimo passo: job URL YouTube → MP3, simulato. Le transizioni incoerenti lanciano sempre `StatusJobNotAllowedException`: il guard idempotente è stato scartato il 22 dicembre 2026.
+Prossimo passo: allineare il limite di `textBody` tra request (500) e database (255). Le transizioni incoerenti lanciano sempre `StatusJobNotAllowedException`: il guard idempotente è stato scartato il 22 dicembre 2026.

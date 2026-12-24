@@ -1,14 +1,18 @@
 package com.main_project.jobflow.worker;
 
+import com.main_project.jobflow.dto.CreateAudioJobRequest;
 import com.main_project.jobflow.dto.CreateImageJobRequest;
 import com.main_project.jobflow.dto.CreatePdfJobRequest;
+import com.main_project.jobflow.dto.AudioJobResultResponse;
 import com.main_project.jobflow.dto.ImageJobResultResponse;
 import com.main_project.jobflow.dto.PdfJobResultResponse;
 import com.main_project.jobflow.mapper.JobMapper;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
+import com.main_project.jobflow.models.results.AudioJobResult;
 import com.main_project.jobflow.models.results.ImageJobResult;
 import com.main_project.jobflow.models.results.PdfJobResult;
+import com.main_project.jobflow.processors.AudioJobProcessor;
 import com.main_project.jobflow.processors.ImageJobProcessor;
 import com.main_project.jobflow.processors.JobProcessingException;
 import com.main_project.jobflow.processors.PdfJobProcessor;
@@ -63,6 +67,9 @@ class JobWorkerIntegrationTest {
     @MockitoSpyBean
     private ImageJobProcessor imageProcessor;
 
+    @MockitoSpyBean
+    private AudioJobProcessor audioProcessor;
+
     private final List<Long> createdJobs = new ArrayList<>();
 
     @AfterEach
@@ -108,6 +115,22 @@ class JobWorkerIntegrationTest {
         assertThat(job.getStatus()).isEqualTo(StatusJob.COMPLETED);
         assertThat(jobMapper.toResponse(job).result()).isEqualTo(new ImageJobResultResponse("descrizione"));
         verify(processor, never()).process(any());
+    }
+
+    @Test
+    void audioJobIsHandledByTheAudioProcessor() {
+        doReturn(AudioJobResult.builder().description("descrizione").build()).when(audioProcessor).process(any());
+
+        long id = jobService.createAudioJob(
+                new CreateAudioJobRequest("job1", "https://youtu.be/dQw4w9WgXcQ")).getId();
+        createdJobs.add(id);
+        awaitEnd(id);
+        Job job = jobService.findById(id);
+
+        assertThat(job.getStatus()).isEqualTo(StatusJob.COMPLETED);
+        assertThat(jobMapper.toResponse(job).result()).isEqualTo(new AudioJobResultResponse("descrizione"));
+        verify(processor, never()).process(any());
+        verify(imageProcessor, never()).process(any());
     }
 
     @Test

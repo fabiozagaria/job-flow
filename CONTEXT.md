@@ -1,6 +1,6 @@
 # JobFlow — Context
 
-Ultimo aggiornamento: 2026-12-24 (job JPG → PNG simulato, `ProcessorRegistry`, migrazione V4)
+Ultimo aggiornamento: 2026-12-24 (job JPG → PNG e YouTube → MP3 simulati, `ProcessorRegistry`, migrazioni V4 e V5)
 
 ## Obiettivo
 
@@ -14,29 +14,29 @@ Un client crea un job e JobFlow riesce a elaborarlo asincronamente fino a uno st
 
 - Progetto Spring Boot inizializzato con Maven, Spring Boot 4.1.1 e Java 21 come target.
 - Dipendenze: Spring Web MVC, Spring Data JPA, Validation, PostgreSQL Driver, Flyway, springdoc-openapi 3.2.0 (Swagger UI), Lombok e MapStruct 1.6.3 (con `lombok-mapstruct-binding`).
-- PostgreSQL configurato su database `job_flow` (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` con default locali; password da `DB_PASSWORD`, non versionata). Dal 17 novembre 2026 sostituisce MySQL. Schema gestito da Flyway (`db/migration`: `V1__init_schema.sql`, `V2__rename_work_result_to_input_result.sql`, `V3__add_job_failure_reason.sql`, `V4__add_image_jobs.sql`), Hibernate in `validate`.
+- PostgreSQL configurato su database `job_flow` (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` con default locali; password da `DB_PASSWORD`, non versionata). Dal 17 novembre 2026 sostituisce MySQL. Schema gestito da Flyway (`db/migration`: `V1__init_schema.sql`, `V2__rename_work_result_to_input_result.sql`, `V3__add_job_failure_reason.sql`, `V4__add_image_jobs.sql`, `V5__add_audio_jobs.sql`), Hibernate in `validate`.
 - `Job`: entity con `id`, `name`, `input` (`JobInput`), `result` (`JobResult`) e `StatusJob`.
 - `StatusJob`: `CREATED`, `PROCESSING`, `COMPLETED`, `FAILED`, persistito con `EnumType.STRING`.
 - `JobInput` (fino al 22 dicembre 2026 `Work`): entity astratta con ereditarietà `JOINED`.
-- Input concreti: `PdfJobInput` (`title`, `textBody`) e `ImageJobInput` (`fileName`, `.jpg`/`.jpeg`).
-- `JobResult` (fino al 22 dicembre 2026 `Result`): entity astratta con ereditarietà `JOINED`; concreti `PdfJobResult` (`title`, `description`) e `ImageJobResult` (`description`).
+- Input concreti: `PdfJobInput` (`title`, `textBody`), `ImageJobInput` (`fileName`, `.jpg`/`.jpeg`) e `AudioJobInput` (`url`: solo `https`, `youtube.com/watch?v=` o `youtu.be/`; niente Shorts né playlist).
+- `JobResult` (fino al 22 dicembre 2026 `Result`): entity astratta con ereditarietà `JOINED`; concreti `PdfJobResult` (`title`, `description`), `ImageJobResult` e `AudioJobResult` (`description`).
 - Job → JobInput e Job → JobResult sono associazioni unidirezionali `@OneToOne`.
 - Job → JobInput usa `CascadeType.PERSIST`.
 - `JobRepository extends JpaRepository<Job, Long>` implementato.
-- `CreatePdfJobRequest` e `CreateImageJobRequest` implementati come record con Bean Validation.
-- `JobService.createPdfJob(...)` e `createImageJob(...)` costruiscono solo il proprio input; il metodo privato comune `create(name, input)` crea il Job, assegna `CREATED`, salva il Job e pubblica `JobCreatedEvent(jobId)` dentro la transazione.
+- `CreatePdfJobRequest`, `CreateImageJobRequest` e `CreateAudioJobRequest` implementati come record con Bean Validation.
+- `JobService.createPdfJob(...)`, `createImageJob(...)` e `createAudioJob(...)` costruiscono solo il proprio input; il metodo privato comune `create(name, input)` crea il Job, assegna `CREATED`, salva il Job e pubblica `JobCreatedEvent(jobId)` dentro la transazione.
 - `JobWorker` è un bean con `@TransactionalEventListener(AFTER_COMMIT)` + `@Async` su `handleJobCreated`: parte solo dopo il commit e gira su un thread separato (verificato: `task-1`). `SpringConfig` abilita `@EnableAsync`.
 - `JobService.markAsProcessing(long jobId)` (`@Transactional`): legge il Job, lancia `StatusJobNotAllowedException` (messaggio con id e stato) se non è `CREATED`, altrimenti lo porta a `PROCESSING` (dirty checking, nessuna `save`) e restituisce il suo `JobInput`.
 - `GlobalExceptionHandler` mappa anche `StatusJobNotAllowedException` su 409 (`errorName=STATUS_JOB_NOT_ALLOWED`). Oggi nessun endpoint cambia lo stato, quindi quel ramo non è raggiungibile da HTTP: serve se un giorno ci sarà.
 - `JobService.markAsCompleted(jobId, result)` e `markAsFailed(jobId, failureReason)` (`@Transactional`): solo da `PROCESSING`, altrimenti `StatusJobNotAllowedException`; risultato `null` o motivo vuoto → `IllegalArgumentException`. Le chiama `JobWorker`. `Job.result` usa `CascadeType.PERSIST` (senza, Hibernate lancia `TransientPropertyValueException` al flush, e i test con Mockito non lo vedono).
-- `JobController` espone `POST /jobs/pdf`, `POST /jobs/image` e `GET /jobs/{id}`; tutti restituiscono `JobResponse` (`id`, `name`, `status`, `failureReason`, `result`) tramite `JobMapper`. `result` è `null` finché il job non è `COMPLETED`; per il PDF contiene `title` e `description` (`PdfJobResultResponse`). Il mapper usa `@SubclassMapping`: ogni nuovo tipo di risultato va aggiunto lì, altrimenti la `GET` fallisce a runtime.
+- `JobController` espone `POST /jobs/pdf`, `POST /jobs/image`, `POST /jobs/audio` e `GET /jobs/{id}`; tutti restituiscono `JobResponse` (`id`, `name`, `status`, `failureReason`, `result`) tramite `JobMapper`. `result` è `null` finché il job non è `COMPLETED`; per il PDF contiene `title` e `description` (`PdfJobResultResponse`). Il mapper usa `@SubclassMapping`: ogni nuovo tipo di risultato va aggiunto lì, altrimenti la `GET` fallisce a runtime.
 - `JobMapper` (MapStruct, `componentModel = "spring"`) mappa `Job -> JobResponse`; `JobMapperImpl` è generato in compilazione.
 - `GET /jobs/{id}`: `JobService.findById` lancia `JobNotFoundException`; `GlobalExceptionHandler` risponde 404 con `APIError` (`errorName=JOB_NOT_FOUND`, `path`, `msg`, `status`, `timestamp`).
 - Le `POST` usano `ResponseEntity.created(...)`; `Location` punta sempre a `/jobs/{id}`, qualunque sia l'endpoint di creazione.
-- Test automatici: 52 test: `JobServiceTest` (19 esecuzioni, Mockito), `JobControllerTest` (14, `@WebMvcTest`, service mockato), `PdfJobProcessorTest` (3), `ImageJobProcessorTest` (4), `ProcessorRegistryTest` (3), `JobWorkerTest` (1), `JobServiceIntegrationTest` (2), `JobWorkerIntegrationTest` (5) e `contextLoads` (1); gli ultimi tre gruppi richiedono PostgreSQL. Tutti sono passati il 24 dicembre 2026 con un PostgreSQL 16 locale. Il 22 dicembre 2026 la `V2` è stata applicata a un database `V1` con un job già salvato. `V2`, `V3` e `V4` non verificate su Neon.
+- Test automatici: 65 test: `JobServiceTest` (20 esecuzioni, Mockito), `JobControllerTest` (23, `@WebMvcTest`, service mockato), `PdfJobProcessorTest` (3), `ImageJobProcessorTest` (4), `AudioJobProcessorTest` (2), `ProcessorRegistryTest` (3), `JobWorkerTest` (1), `JobServiceIntegrationTest` (2), `JobWorkerIntegrationTest` (6) e `contextLoads` (1); gli ultimi tre gruppi richiedono PostgreSQL. Tutti sono passati il 24 dicembre 2026 con un PostgreSQL 16 locale. Il 22 dicembre 2026 la `V2` è stata applicata a un database `V1` con un job già salvato. `V2`-`V5` non verificate su Neon.
 - Test manuale eseguito con Postman: `POST /jobs` ha restituito **201 Created**, id generato e status `CREATED`.
 - Persistenza verificata a mano su MySQL (28 settembre 2026, prima della migrazione a PostgreSQL): Job e GeneratePdfWork risultano salvati correttamente tramite cascade.
-- `PdfJobProcessor` (`Processor<PdfJobInput, PdfJobResult>`) e `ImageJobProcessor` (`Processor<ImageJobInput, ImageJobResult>`) sono simulati tramite `WorkSimulator`, che attende `jobflow.processor.delay` (5s), poi fallisce con probabilità `jobflow.processor.failure-rate` (0.3) con un motivo scelto da una lista, altrimenti il processor restituisce un risultato con descrizione ricavata dall'input. `JobWorker` li chiama fuori da ogni transazione: `JobProcessingException` → `FAILED` con il suo messaggio; qualsiasi altra `RuntimeException` → log con stack trace e `FAILED` con un motivo generico. Un input senza processor finisce anch'esso in `FAILED` con il motivo generico.
+- `PdfJobProcessor` (`Processor<PdfJobInput, PdfJobResult>`), `ImageJobProcessor` (`Processor<ImageJobInput, ImageJobResult>`) e `AudioJobProcessor` (`Processor<AudioJobInput, AudioJobResult>`) sono simulati tramite `WorkSimulator`, che attende `jobflow.processor.delay` (5s), poi fallisce con probabilità `jobflow.processor.failure-rate` (0.3) con un motivo scelto da una lista, altrimenti il processor restituisce un risultato con descrizione ricavata dall'input. `JobWorker` li chiama fuori da ogni transazione: `JobProcessingException` → `FAILED` con il suo messaggio; qualsiasi altra `RuntimeException` → log con stack trace e `FAILED` con un motivo generico. Un input senza processor finisce anch'esso in `FAILED` con il motivo generico.
 - `ProcessorRegistry` riceve da Spring tutti i `Processor` e li indicizza per `inputType()`; due processor per lo stesso input fermano l'avvio.
 - Difetto noto (precedente, non corretto): `CreatePdfJobRequest.textBody` ammette 500 caratteri ma la colonna `text_body` è `VARCHAR(255)`: tra 256 e 500 la `POST` risponde 500.
 - Coda: l'executor di Spring con 5 thread (`spring.task.execution.pool.core-size=5`, deciso il 22 dicembre 2026; il default è 8) e coda in memoria illimitata. Requisito: i job in attesa partono in ordine di arrivo (l'ordine di fine non è garantito). Un test verifica che con 7 job ne girino 5, che gli ultimi 2 aspettino in `CREATED` e che al primo posto libero parta il sesto. Virtual thread non usati: con `spring.threads.virtual.enabled=true` Spring Boot lascia il pool e il limite andrebbe rifatto. Limite noto: dopo un riavvio i job in `CREATED` o `PROCESSING` restano lì; lo stesso se fallisce il salvataggio dell'esito.
@@ -57,6 +57,7 @@ Un client crea un job e JobFlow riesce a elaborarlo asincronamente fino a uno st
 - JobResult = output prodotto. Non ripete l'input: per il PDF avrà una `description` ricavata dall'input.
 - Simulazione (decisa e implementata il 22 dicembre 2026): un processor finto aspetta e poi riesce o fallisce a caso (circa 70/30 o 80/20); il caso decide solo l'esito, non il contenuto del risultato.
 - Un endpoint di creazione per ogni tipo di lavoro (24 dicembre 2026): ogni richiesta ha il suo DTO e la sua validazione, senza JSON polimorfico. `POST /jobs` è stato sostituito da `POST /jobs/pdf`.
+- YouTube → MP3 resta simulato: scaricare l'audio in genere viola i termini di YouTube. Il terzo tipo è stato aggiunto senza modificare `JobWorker` né `ProcessorRegistry`.
 - ProcessorRegistry = risolve il Processor compatibile senza spargere `if`/`switch` nel Worker.
 - JobWorker = orchestra lifecycle ed esecuzione.
 - Queue = eventuale meccanismo di attesa/consegna, separato dal Worker.
@@ -79,14 +80,18 @@ JobInput
 ├── PdfJobInput
 │   ├── title
 │   └── textBody
-└── ImageJobInput
-    └── fileName
+├── ImageJobInput
+│   └── fileName
+└── AudioJobInput
+    └── url
 
 JobResult
 ├── PdfJobResult
 │   ├── title
 │   └── description
-└── ImageJobResult
+├── ImageJobResult
+│   └── description
+└── AudioJobResult
     └── description
 ```
 
@@ -118,8 +123,7 @@ Risolto in tutor mode: domande 1 (worker `AFTER_COMMIT`), 2 (i cambi di stato st
 
 Da fare, nell'ordine:
 
-1. Terzo tipo di lavoro, URL YouTube → MP3, sempre simulato: `JobWorker` e `ProcessorRegistry` non devono cambiare.
-2. Correggere il limite di `textBody` (vedi difetto noto).
+1. Correggere il limite di `textBody` (vedi difetto noto).
 
 Da ricordare: `assertThat(x == y)` senza `.isTrue()`/`.isEqualTo()` non verifica niente, quindi ogni test nuovo va provato rompendo il codice. Secondo la scheda del portfolio del 17 novembre, su PostgreSQL in locale sono verificati `POST /jobs` (201), `GET /jobs/{id}` (200 e 404) e il passaggio asincrono a `PROCESSING`; non riverificato in questa sessione.
 
