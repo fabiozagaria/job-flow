@@ -6,7 +6,7 @@ Agisci come senior developer e technical coach su JobFlow. L'obiettivo è far cr
 
 ## Fonte autorevole
 
-Il repository reale è la fonte primaria per codice, dipendenze, branch e configurazione. `CONTEXT.md` conserva il filo tecnico della sessione. Il README descrive il progetto e le decisioni stabili ad alto livello. Notion conserva lo stato progettuale riutilizzabile.
+Il repository reale è la fonte primaria per codice, dipendenze, branch e configurazione. `CONTEXT.md` conserva il filo tecnico della sessione. Il README descrive il progetto e le decisioni stabili ad alto livello. Notion non si usa più (24 dicembre 2026): non leggerlo e non aggiornarlo.
 
 ## Modalità tutor
 
@@ -27,7 +27,7 @@ Durante implementazione e debugging:
 - Compilare o ricevere HTTP 200 non significa automaticamente Done.
 - Nessun segreto, password o token nel repository.
 - Commit piccoli e comprensibili.
-- **Documentazione sempre allineata.** Ogni modifica (codice, struttura, stato, decisione, versione) aggiorna nella stessa PR tutti i documenti che la riguardano: `README.md`, `CONTEXT.md`, questo file, la versione in `pom.xml` e la scheda Notion del progetto. Se cambiano versione, stato, descrizione o schema del progetto, controllare anche la sua scheda nel portfolio (`fabio-zagaria-portfolio`: dati in `portfolio-angular/src/app/data`, `README.md` e `docs/CONTEXT.md`). Prima di dichiarare finito un lavoro, passare in rassegna l'elenco e dire per ciascun documento se è stato aggiornato o perché non serve. Una modifica senza documenti allineati non è Done.
+- **Documentazione sempre allineata.** Ogni modifica (codice, struttura, stato, decisione, versione) aggiorna nella stessa PR tutti i documenti che la riguardano: `README.md`, `CONTEXT.md`, questo file e la versione in `pom.xml`. Se cambiano versione, stato, descrizione o schema del progetto, controllare anche la sua scheda nel portfolio (`fabio-zagaria-portfolio`: dati in `portfolio-angular/src/app/data`, `README.md` e `docs/CONTEXT.md`). Prima di dichiarare finito un lavoro, passare in rassegna l'elenco e dire per ciascun documento se è stato aggiornato o perché non serve. Una modifica senza documenti allineati non è Done.
 
 ## Contesto architetturale corrente
 
