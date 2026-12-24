@@ -6,10 +6,14 @@ import com.main_project.jobflow.exception.StatusJobNotAllowedException;
 import com.main_project.jobflow.mapper.JobMapperImpl;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
+import com.main_project.jobflow.models.results.ImageJobResult;
 import com.main_project.jobflow.models.results.PdfJobResult;
+import com.main_project.jobflow.dto.CreateImageJobRequest;
 import com.main_project.jobflow.dto.CreatePdfJobRequest;
 import com.main_project.jobflow.services.JobService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -101,7 +105,7 @@ class JobControllerTest {
         when(jobService.createPdfJob(any(CreatePdfJobRequest.class))).thenReturn(
                 Job.builder().id(5L).name("job1").status(StatusJob.CREATED).build());
 
-        mockMvc.perform(post("/jobs")
+        mockMvc.perform(post("/jobs/pdf")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"job1","title":"titolo","textBody":"corpo"}
@@ -114,7 +118,7 @@ class JobControllerTest {
 
     @Test
     void post_returns400OnBlankName() throws Exception {
-        mockMvc.perform(post("/jobs")
+        mockMvc.perform(post("/jobs/pdf")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"","title":"titolo","textBody":"corpo"}
@@ -125,11 +129,49 @@ class JobControllerTest {
     @Test
     void post_returns400OnTooLongTitle() throws Exception {
         String longTitle = "x".repeat(26);
-        mockMvc.perform(post("/jobs")
+        mockMvc.perform(post("/jobs/pdf")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"job1","title":"%s","textBody":"corpo"}
                                 """.formatted(longTitle)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void postImage_createsJobAndReturnsLocation() throws Exception {
+        when(jobService.createImageJob(new CreateImageJobRequest("job1", "foto.jpg"))).thenReturn(
+                Job.builder().id(6L).name("job1").status(StatusJob.CREATED).build());
+
+        mockMvc.perform(post("/jobs/image")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"job1","fileName":"foto.jpg"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", "http://localhost/jobs/6"))
+                .andExpect(jsonPath("$.id").value(6));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "foto.png", ".jpg", "fotojpg"})
+    void postImage_returns400WhenFileIsNotJpg(String fileName) throws Exception {
+        mockMvc.perform(post("/jobs/image")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"job1","fileName":"%s"}
+                                """.formatted(fileName)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void getById_returnsResultOfCompletedImageJob() throws Exception {
+        when(jobService.findById(7L)).thenReturn(Job.builder()
+                .id(7L).name("job7").status(StatusJob.COMPLETED)
+                .result(ImageJobResult.builder().description("descrizione").build())
+                .build());
+
+        mockMvc.perform(get("/jobs/7"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.description").value("descrizione"));
     }
 }

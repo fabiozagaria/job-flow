@@ -1,5 +1,6 @@
 package com.main_project.jobflow.services;
 
+import com.main_project.jobflow.dto.CreateImageJobRequest;
 import com.main_project.jobflow.dto.CreatePdfJobRequest;
 import com.main_project.jobflow.events.JobCreatedEvent;
 import com.main_project.jobflow.exception.JobNotFoundException;
@@ -9,6 +10,7 @@ import com.main_project.jobflow.models.JobInput;
 import com.main_project.jobflow.models.JobResult;
 import com.main_project.jobflow.models.StatusJob;
 
+import com.main_project.jobflow.models.inputs.ImageJobInput;
 import com.main_project.jobflow.models.inputs.PdfJobInput;
 import com.main_project.jobflow.repository.JobRepository;
 
@@ -30,17 +32,16 @@ public class JobService {
                 .textBody(request.textBody())
                 .build();
 
-        Job newJob = Job.builder()
-                .name(request.name())
-                .status(StatusJob.CREATED)
-                .input(input)
-                .build();
-        var job = jobRepository.save(newJob);
-        applicationEventPublisher.publishEvent(
-                new JobCreatedEvent(job.getId())
-        );
-        return job;
+        return create(request.name(), input);
+    }
 
+    @Transactional
+    public Job createImageJob(CreateImageJobRequest request) {
+        ImageJobInput input = ImageJobInput.builder()
+                .fileName(request.fileName())
+                .build();
+
+        return create(request.name(), input);
     }
 
     @Transactional(readOnly = true)
@@ -74,6 +75,16 @@ public class JobService {
         var job = findJobIn(jobId, StatusJob.PROCESSING);
         job.setFailureReason(failureReason);
         job.setStatus(StatusJob.FAILED);
+    }
+
+    private Job create(String name, JobInput input) {
+        Job job = jobRepository.save(Job.builder()
+                .name(name)
+                .status(StatusJob.CREATED)
+                .input(input)
+                .build());
+        applicationEventPublisher.publishEvent(new JobCreatedEvent(job.getId()));
+        return job;
     }
 
     private Job findJobIn(long jobId, StatusJob expected) {

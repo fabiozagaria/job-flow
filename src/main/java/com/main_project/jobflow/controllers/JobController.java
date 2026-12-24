@@ -1,5 +1,6 @@
 package com.main_project.jobflow.controllers;
 
+import com.main_project.jobflow.dto.CreateImageJobRequest;
 import com.main_project.jobflow.dto.CreatePdfJobRequest;
 import com.main_project.jobflow.dto.JobResponse;
 import com.main_project.jobflow.mapper.JobMapper;
@@ -28,17 +29,22 @@ public class JobController {
         return jobMapper.toResponse(jobService.findById(id));
     }
 
-    @PostMapping
-    public ResponseEntity<JobResponse> post(
-            @Valid @RequestBody CreatePdfJobRequest createPdfJobRequest
-            )
-    {
-        Job job = jobService.createPdfJob(createPdfJobRequest);
+    @PostMapping("/pdf")
+    public ResponseEntity<JobResponse> createPdfJob(@Valid @RequestBody CreatePdfJobRequest request) {
+        return created(jobService.createPdfJob(request));
+    }
 
+    @PostMapping("/image")
+    public ResponseEntity<JobResponse> createImageJob(@Valid @RequestBody CreateImageJobRequest request) {
+        return created(jobService.createImageJob(request));
+    }
+
+    // Non fromCurrentRequest(): darebbe /jobs/pdf/{id}, mentre il job si legge da /jobs/{id}.
+    private ResponseEntity<JobResponse> created(Job job) {
         return ResponseEntity
                 .created(ServletUriComponentsBuilder
-                        .fromCurrentRequest()
-                        .path("/{id}")
+                        .fromCurrentContextPath()
+                        .path("/jobs/{id}")
                         .buildAndExpand(job.getId())
                         .toUri())
                 .body(jobMapper.toResponse(job));

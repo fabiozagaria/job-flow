@@ -16,7 +16,7 @@ class PdfJobProcessorTest {
 
     @Test
     void process_describesTheGeneratedPdfFromTheInput() {
-        PdfJobProcessor processor = new PdfJobProcessor(Duration.ZERO, 0.0);
+        PdfJobProcessor processor = new PdfJobProcessor(new WorkSimulator(Duration.ZERO, 0.0));
 
         PdfJobResult result = processor.process(input);
 
@@ -26,7 +26,7 @@ class PdfJobProcessorTest {
 
     @Test
     void process_failsWithOneOfTheKnownReasons() {
-        PdfJobProcessor processor = new PdfJobProcessor(Duration.ZERO, 1.0);
+        PdfJobProcessor processor = new PdfJobProcessor(new WorkSimulator(Duration.ZERO, 1.0));
 
         assertThatThrownBy(() -> processor.process(input))
                 .isInstanceOf(JobProcessingException.class)
@@ -36,7 +36,7 @@ class PdfJobProcessorTest {
 
     @Test
     void process_waitsForTheConfiguredDelay() {
-        PdfJobProcessor processor = new PdfJobProcessor(Duration.ofMillis(200), 0.0);
+        PdfJobProcessor processor = new PdfJobProcessor(new WorkSimulator(Duration.ofMillis(200), 0.0));
         long start = System.nanoTime();
 
         processor.process(input);

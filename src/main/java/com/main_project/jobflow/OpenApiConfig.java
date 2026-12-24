@@ -16,7 +16,7 @@ public class OpenApiConfig {
                         .title("JobFlow API")
                         .version("0.1.0")
                         .description("""
-                                Crea un job con POST /jobs e seguine lo stato con GET /jobs/{id}.
+                                Crea un job con POST /jobs/pdf o POST /jobs/image e seguine lo stato con GET /jobs/{id}.
                                 Il job viene elaborato in modo asincrono: CREATED → PROCESSING → COMPLETED / FAILED.""")
                         .license(new License()
                                 .name("MIT")

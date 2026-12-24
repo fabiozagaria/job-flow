@@ -1,11 +1,15 @@
 package com.main_project.jobflow.worker;
 
+import com.main_project.jobflow.dto.CreateImageJobRequest;
 import com.main_project.jobflow.dto.CreatePdfJobRequest;
+import com.main_project.jobflow.dto.ImageJobResultResponse;
 import com.main_project.jobflow.dto.PdfJobResultResponse;
 import com.main_project.jobflow.mapper.JobMapper;
 import com.main_project.jobflow.models.Job;
 import com.main_project.jobflow.models.StatusJob;
+import com.main_project.jobflow.models.results.ImageJobResult;
 import com.main_project.jobflow.models.results.PdfJobResult;
+import com.main_project.jobflow.processors.ImageJobProcessor;
 import com.main_project.jobflow.processors.JobProcessingException;
 import com.main_project.jobflow.processors.PdfJobProcessor;
 import com.main_project.jobflow.services.JobService;
@@ -14,7 +18,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -28,7 +32,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 // Tutto il giro vero: createPdfJob -> commit -> evento -> worker -> database. Serve PostgreSQL.
 // Niente @Transactional sul test: senza un commit vero l'evento AFTER_COMMIT non partirebbe.
@@ -48,8 +56,12 @@ class JobWorkerIntegrationTest {
     @Autowired
     private TransactionTemplate transactionTemplate;
 
-    @MockitoBean
+    // Spy e non mock: il ProcessorRegistry legge inputType() all'avvio, e un mock risponderebbe null.
+    @MockitoSpyBean
     private PdfJobProcessor processor;
+
+    @MockitoSpyBean
+    private ImageJobProcessor imageProcessor;
 
     private final List<Long> createdJobs = new ArrayList<>();
 
@@ -68,10 +80,10 @@ class JobWorkerIntegrationTest {
     @Test
     void createdJobEndsCompletedWithItsResult() {
         AtomicBoolean transactionDuringProcessing = new AtomicBoolean(true);
-        when(processor.process(any())).thenAnswer(invocation -> {
+        doAnswer(invocation -> {
             transactionDuringProcessing.set(TransactionSynchronizationManager.isActualTransactionActive());
             return PdfJobResult.builder().title("ciao").description("descrizione").build();
-        });
+        }).when(processor).process(any());
 
         Job job = createAndAwaitEnd();
 
@@ -85,8 +97,22 @@ class JobWorkerIntegrationTest {
     }
 
     @Test
+    void imageJobIsHandledByTheImageProcessor() {
+        doReturn(ImageJobResult.builder().description("descrizione").build()).when(imageProcessor).process(any());
+
+        long id = jobService.createImageJob(new CreateImageJobRequest("job1", "foto.jpg")).getId();
+        createdJobs.add(id);
+        awaitEnd(id);
+        Job job = jobService.findById(id);
+
+        assertThat(job.getStatus()).isEqualTo(StatusJob.COMPLETED);
+        assertThat(jobMapper.toResponse(job).result()).isEqualTo(new ImageJobResultResponse("descrizione"));
+        verify(processor, never()).process(any());
+    }
+
+    @Test
     void createdJobEndsFailedWithTheProcessorReason() {
-        when(processor.process(any())).thenThrow(new JobProcessingException("font non disponibile"));
+        doThrow(new JobProcessingException("font non disponibile")).when(processor).process(any());
 
         Job job = createAndAwaitEnd();
 
@@ -97,7 +123,7 @@ class JobWorkerIntegrationTest {
 
     @Test
     void unexpectedErrorEndsFailedWithoutExposingInternalDetails() {
-        when(processor.process(any())).thenThrow(new IllegalStateException("dettaglio interno"));
+        doThrow(new IllegalStateException("dettaglio interno")).when(processor).process(any());
 
         Job job = createAndAwaitEnd();
 
@@ -108,10 +134,10 @@ class JobWorkerIntegrationTest {
     @Test
     void onlyFiveJobsRunAtOnceAndTheOthersWaitInArrivalOrder() {
         Semaphore release = new Semaphore(0);
-        when(processor.process(any())).thenAnswer(invocation -> {
+        doAnswer(invocation -> {
             release.tryAcquire(10, TimeUnit.SECONDS);
             return PdfJobResult.builder().title("ciao").description("descrizione").build();
-        });
+        }).when(processor).process(any());
 
         for (int i = 0; i < 7; i++) {
             createJob();
