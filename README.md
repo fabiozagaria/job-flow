@@ -2,13 +2,13 @@
 
 ## English overview
 
-An alpha Spring Boot API for creating and tracking background jobs in PostgreSQL. A worker runs each new job asynchronously through a simulated processor (PDF generation, JPG to PNG or YouTube URL to MP3 conversion) and records it as `COMPLETED` or `FAILED` with a reason. No real file is generated, and `GET /jobs/{id}` returns the simulated result.
+A Spring Boot API for creating and tracking background jobs in PostgreSQL. A worker runs each new job asynchronously through a simulated processor (PDF generation, JPG to PNG or YouTube URL to MP3 conversion) and records it as `COMPLETED` or `FAILED` with a reason. No real file is generated, and `GET /jobs/{id}` returns the simulated result.
 
 [HTTP endpoints](#api-implementata) · [Local setup](#avvio-locale) · [First contribution](https://github.com/fabiozagaria/job-flow/issues/10)
 
-**Versione corrente:** `v0.1.0-alpha.1` (prerelease).
+**Versione corrente:** `v0.1.0`.
 
-JobFlow è un progetto backend orientato all'elaborazione asincrona di job. Il primo obiettivo è accettare un lavoro, eseguirlo tramite worker ed esporre stato e risultato. L'esecuzione asincrona è il traguardo della v0.1, non una funzionalità già completata.
+JobFlow è un progetto backend orientato all'elaborazione asincrona di job. Il primo obiettivo è accettare un lavoro, eseguirlo tramite worker ed esporre stato e risultato. L'esecuzione asincrona, traguardo della v0.1, è completata con processor simulati.
 
 ## Obiettivo della prima versione
 
@@ -103,7 +103,7 @@ Il motivo di un Job fallito sta in `Job.failureReason` ed è restituito da `GET 
 4. `PROCESSING`, `COMPLETED` e `FAILED` con risultato o errore persistiti: fatto.
 5. Recuperare il risultato con `GET /jobs/{id}`: fatto. I percorsi di successo e fallimento sono verificati dai test.
 
-La v0.1 termina quando un job può essere creato, elaborato e concluso con un esito verificabile. Realtime, retry complessi, cancellazione, Redis, RabbitMQ, separazione API/worker e Spring AI restano opzioni successive, da scegliere soltanto per un problema concreto.
+La v0.1 è completa (24 dicembre 2026). Il criterio: termina quando un job può essere creato, elaborato e concluso con un esito verificabile. Realtime, retry complessi, cancellazione, Redis, RabbitMQ, separazione API/worker e Spring AI restano opzioni successive, da scegliere soltanto per un problema concreto.
 
 ## Implementato e ancora mancante
 
@@ -141,7 +141,7 @@ Su Render, nel servizio `jobflow`:
 ./mvnw test
 ```
 
-Il repository contiene 65 test: `JobServiceTest` (20 esecuzioni, Mockito), `JobControllerTest` (23, `@WebMvcTest`, service mockato), `PdfJobProcessorTest` (3), `ImageJobProcessorTest` (4), `AudioJobProcessorTest` (2), `ProcessorRegistryTest` (3), `JobWorkerTest` (1), `JobServiceIntegrationTest` (2), `JobWorkerIntegrationTest` (6) e `contextLoads` (1); gli ultimi tre gruppi richiedono PostgreSQL. Tutti sono passati il 24 dicembre 2026 con un PostgreSQL 16 locale. La verifica manuale di creazione/persistenza è documentata.
+Il repository contiene 66 test: `JobServiceTest` (20 esecuzioni, Mockito), `JobControllerTest` (23, `@WebMvcTest`, service mockato), `PdfJobProcessorTest` (3), `ImageJobProcessorTest` (4), `AudioJobProcessorTest` (2), `ProcessorRegistryTest` (3), `JobWorkerTest` (1), `JobServiceIntegrationTest` (3), `JobWorkerIntegrationTest` (6) e `contextLoads` (1); gli ultimi tre gruppi richiedono PostgreSQL. Tutti sono passati il 24 dicembre 2026 con un PostgreSQL 16 locale. La verifica manuale di creazione/persistenza è documentata.
 
 ## Principi
 
@@ -154,6 +154,6 @@ Il repository contiene 65 test: `JobServiceTest` (20 esecuzioni, Mockito), `JobC
 
 ## Stato
 
-**In sviluppo — creazione e lettura del Job, ciclo asincrono fino a `COMPLETED`/`FAILED` con processor simulato, Swagger UI e deploy su Render (database su Neon) implementati.**
+**v0.1.0 completata — creazione e lettura del Job, ciclo asincrono fino a `COMPLETED`/`FAILED` con processor simulato, Swagger UI e deploy su Render (database su Neon) implementati.**
 
-Prossimo passo: allineare il limite di `textBody` tra request (500) e database (255).
+Prossimo passo, da valutare: recuperare i job rimasti in `CREATED` o `PROCESSING` dopo un riavvio.

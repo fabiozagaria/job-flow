@@ -1,6 +1,6 @@
 # JobFlow — Context
 
-Ultimo aggiornamento: 2026-12-24 (job JPG → PNG e YouTube → MP3 simulati, `ProcessorRegistry`, migrazioni V4 e V5)
+Ultimo aggiornamento: 2026-12-24 (v0.1.0; job JPG → PNG e YouTube → MP3 simulati, `ProcessorRegistry`, migrazioni da V4 a V6)
 
 ## Obiettivo
 
@@ -14,7 +14,7 @@ Un client crea un job e JobFlow riesce a elaborarlo asincronamente fino a uno st
 
 - Progetto Spring Boot inizializzato con Maven, Spring Boot 4.1.1 e Java 21 come target.
 - Dipendenze: Spring Web MVC, Spring Data JPA, Validation, PostgreSQL Driver, Flyway, springdoc-openapi 3.2.0 (Swagger UI), Lombok e MapStruct 1.6.3 (con `lombok-mapstruct-binding`).
-- PostgreSQL configurato su database `job_flow` (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` con default locali; password da `DB_PASSWORD`, non versionata). Dal 17 novembre 2026 sostituisce MySQL. Schema gestito da Flyway (`db/migration`: `V1__init_schema.sql`, `V2__rename_work_result_to_input_result.sql`, `V3__add_job_failure_reason.sql`, `V4__add_image_jobs.sql`, `V5__add_audio_jobs.sql`), Hibernate in `validate`.
+- PostgreSQL configurato su database `job_flow` (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` con default locali; password da `DB_PASSWORD`, non versionata). Dal 17 novembre 2026 sostituisce MySQL. Schema gestito da Flyway (`db/migration`: `V1__init_schema.sql`, `V2__rename_work_result_to_input_result.sql`, `V3__add_job_failure_reason.sql`, `V4__add_image_jobs.sql`, `V5__add_audio_jobs.sql`, `V6__widen_pdf_text_body.sql`), Hibernate in `validate`.
 - `Job`: entity con `id`, `name`, `input` (`JobInput`), `result` (`JobResult`) e `StatusJob`.
 - `StatusJob`: `CREATED`, `PROCESSING`, `COMPLETED`, `FAILED`, persistito con `EnumType.STRING`.
 - `JobInput` (fino al 22 dicembre 2026 `Work`): entity astratta con ereditarietà `JOINED`.
@@ -33,12 +33,12 @@ Un client crea un job e JobFlow riesce a elaborarlo asincronamente fino a uno st
 - `JobMapper` (MapStruct, `componentModel = "spring"`) mappa `Job -> JobResponse`; `JobMapperImpl` è generato in compilazione.
 - `GET /jobs/{id}`: `JobService.findById` lancia `JobNotFoundException`; `GlobalExceptionHandler` risponde 404 con `APIError` (`errorName=JOB_NOT_FOUND`, `path`, `msg`, `status`, `timestamp`).
 - Le `POST` usano `ResponseEntity.created(...)`; `Location` punta sempre a `/jobs/{id}`, qualunque sia l'endpoint di creazione.
-- Test automatici: 65 test: `JobServiceTest` (20 esecuzioni, Mockito), `JobControllerTest` (23, `@WebMvcTest`, service mockato), `PdfJobProcessorTest` (3), `ImageJobProcessorTest` (4), `AudioJobProcessorTest` (2), `ProcessorRegistryTest` (3), `JobWorkerTest` (1), `JobServiceIntegrationTest` (2), `JobWorkerIntegrationTest` (6) e `contextLoads` (1); gli ultimi tre gruppi richiedono PostgreSQL. Tutti sono passati il 24 dicembre 2026 con un PostgreSQL 16 locale. Il 22 dicembre 2026 la `V2` è stata applicata a un database `V1` con un job già salvato. `V2`-`V5` non verificate su Neon.
+- Test automatici: 66 test: `JobServiceTest` (20 esecuzioni, Mockito), `JobControllerTest` (23, `@WebMvcTest`, service mockato), `PdfJobProcessorTest` (3), `ImageJobProcessorTest` (4), `AudioJobProcessorTest` (2), `ProcessorRegistryTest` (3), `JobWorkerTest` (1), `JobServiceIntegrationTest` (3), `JobWorkerIntegrationTest` (6) e `contextLoads` (1); gli ultimi tre gruppi richiedono PostgreSQL. Tutti sono passati il 24 dicembre 2026 con un PostgreSQL 16 locale. Il 22 dicembre 2026 la `V2` è stata applicata a un database `V1` con un job già salvato. `V2`-`V6` non verificate su Neon.
 - Test manuale eseguito con Postman: `POST /jobs` ha restituito **201 Created**, id generato e status `CREATED`.
 - Persistenza verificata a mano su MySQL (28 settembre 2026, prima della migrazione a PostgreSQL): Job e GeneratePdfWork risultano salvati correttamente tramite cascade.
 - `PdfJobProcessor` (`Processor<PdfJobInput, PdfJobResult>`), `ImageJobProcessor` (`Processor<ImageJobInput, ImageJobResult>`) e `AudioJobProcessor` (`Processor<AudioJobInput, AudioJobResult>`) sono simulati tramite `WorkSimulator`, che attende `jobflow.processor.delay` (5s), poi fallisce con probabilità `jobflow.processor.failure-rate` (0.3) con un motivo scelto da una lista, altrimenti il processor restituisce un risultato con descrizione ricavata dall'input. `JobWorker` li chiama fuori da ogni transazione: `JobProcessingException` → `FAILED` con il suo messaggio; qualsiasi altra `RuntimeException` → log con stack trace e `FAILED` con un motivo generico. Un input senza processor finisce anch'esso in `FAILED` con il motivo generico.
 - `ProcessorRegistry` riceve da Spring tutti i `Processor` e li indicizza per `inputType()`; due processor per lo stesso input fermano l'avvio.
-- Difetto noto (precedente, non corretto): `CreatePdfJobRequest.textBody` ammette 500 caratteri ma la colonna `text_body` è `VARCHAR(255)`: tra 256 e 500 la `POST` risponde 500.
+- `textBody`: fino a 500 caratteri sia nella request sia in `pdf_job_inputs.text_body` (`V6`; prima la colonna era `VARCHAR(255)` e la `POST` rispondeva 500).
 - Coda: l'executor di Spring con 5 thread (`spring.task.execution.pool.core-size=5`, deciso il 22 dicembre 2026; il default è 8) e coda in memoria illimitata. Requisito: i job in attesa partono in ordine di arrivo (l'ordine di fine non è garantito). Un test verifica che con 7 job ne girino 5, che gli ultimi 2 aspettino in `CREATED` e che al primo posto libero parta il sesto. Virtual thread non usati: con `spring.threads.virtual.enabled=true` Spring Boot lascia il pool e il limite andrebbe rifatto. Limite noto: dopo un riavvio i job in `CREATED` o `PROCESSING` restano lì; lo stesso se fallisce il salvataggio dell'esito.
 - Swagger UI: `OpenApiConfig` (springdoc) descrive l'API; `server.forward-headers-strategy=framework` fa usare gli header del proxy, così «Try it out» e `Location` puntano a https.
 - Deploy: `Dockerfile` multi-stage (Java 21), `docker-compose.yml` (postgres:17 + app), `docker-entrypoint.sh` che converte `DATABASE_URL` nell'URL JDBC (senza parametri) e ne ricava `DB_USER`/`DB_PASSWORD` se mancano; un `DATABASE_URL` che non inizia con `postgresql://` o `postgres://` (es. il formato JDBC di Neon) ferma l'avvio senza stampare il valore, e Blueprint `render.yaml` (solo il web Docker: `DATABASE_URL` e `SPRING_PROFILES_ACTIVE` si impostano a mano).
@@ -123,7 +123,9 @@ Risolto in tutor mode: domande 1 (worker `AFTER_COMMIT`), 2 (i cambi di stato st
 
 Da fare, nell'ordine:
 
-1. Correggere il limite di `textBody` (vedi difetto noto).
+1. Da valutare per la v0.2: job rimasti in `CREATED` o `PROCESSING` dopo un riavvio. Prima il recupero da PostgreSQL, RabbitMQ solo se serve un worker separato.
+2. Risposta 400 strutturata (`APIError`) che indichi il campo sbagliato.
+3. CI che esegua i test a ogni PR.
 
 Da ricordare: `assertThat(x == y)` senza `.isTrue()`/`.isEqualTo()` non verifica niente, quindi ogni test nuovo va provato rompendo il codice. Secondo la scheda del portfolio del 17 novembre, su PostgreSQL in locale sono verificati `POST /jobs` (201), `GET /jobs/{id}` (200 e 404) e il passaggio asincrono a `PROCESSING`; non riverificato in questa sessione.
 
