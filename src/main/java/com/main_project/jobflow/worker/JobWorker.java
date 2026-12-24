@@ -1,10 +1,10 @@
 package com.main_project.jobflow.worker;
 
 import com.main_project.jobflow.events.JobCreatedEvent;
-import com.main_project.jobflow.models.inputs.PdfJobInput;
-import com.main_project.jobflow.models.results.PdfJobResult;
+import com.main_project.jobflow.models.JobInput;
+import com.main_project.jobflow.models.JobResult;
 import com.main_project.jobflow.processors.JobProcessingException;
-import com.main_project.jobflow.processors.Processor;
+import com.main_project.jobflow.processors.ProcessorRegistry;
 import com.main_project.jobflow.services.JobService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,19 +18,19 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class JobWorker {
     private final JobService jobService;
-    private final Processor<PdfJobInput, PdfJobResult> processor;
+    private final ProcessorRegistry processorRegistry;
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void handleJobCreated(JobCreatedEvent jobCreatedEvent) {
         long jobId = jobCreatedEvent.jobId();
-        // Cast provvisorio: c'è un solo tipo di lavoro. Lo sostituirà il ProcessorRegistry.
-        PdfJobInput input = (PdfJobInput) jobService.markAsProcessing(jobId);
+        JobInput input = jobService.markAsProcessing(jobId);
         log.info("Job {} in lavorazione", jobId);
 
-        PdfJobResult result;
+        JobResult result;
         try {
-            result = processor.process(input);
+            // Dentro il try: se manca il processor il job deve finire in FAILED, non restare in PROCESSING.
+            result = processorRegistry.resolve(input).process(input);
         } catch (JobProcessingException e) {
             jobService.markAsFailed(jobId, e.getMessage());
             log.info("Job {} fallito: {}", jobId, e.getMessage());
