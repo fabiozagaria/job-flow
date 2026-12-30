@@ -133,4 +133,4 @@ Redis può essere affiancato come studio mirato senza interrompere il Sprint Goa
 
 ## Metodo di lavoro
 
-Tutor mode: prima ragionamento di Fabio, poi indizi progressivi. Evitare implementazioni complete copia-incolla salvo richiesta esplicita. Una sola attività importante in corso. Repository reale > Notion > memoria.
+Tutor mode: prima ragionamento di Fabio, poi indizi progressivi. Evitare implementazioni complete copia-incolla salvo richiesta esplicita. Una sola attività importante in corso. Repository reale > memoria; Notion non si usa più.
